@@ -75,6 +75,9 @@ export function createView(host,onAssetStatus=()=>{}) {
   const layout=new T.Group();
   const lineLayout=new T.Group();
   const lineMarkers=[];
+  let lineInput=null;
+  let lineExtent={width:35,height:11};
+  let lineFocusedStage=null;
   lineLayout.visible=false;
   layout.visible=false;
   scene.add(station,layout,lineLayout);
@@ -359,6 +362,7 @@ export function createView(host,onAssetStatus=()=>{}) {
     ground.scale.set(wholeLine?3:1,1,wholeLine?3:1);grid.scale.setScalar(wholeLine?3:1);
     controls.target.set(next==='focus'?fx:0,next==='focus'?fy:0,next==='focus'?fz:.12);
     if (wholeLine) {
+      lineFocusedStage=null;
       camera.position.set(0,45,1);fitLine();
     } else if (planning) {
       camera.position.set(0,24,.001);
@@ -375,12 +379,27 @@ export function createView(host,onAssetStatus=()=>{}) {
   }
 
   const shiftIndicators=[];
-  function fitLine() {camera.zoom=Math.min((camera.right-camera.left)/47,(camera.top-camera.bottom)/29);}
+  function fitLine() {
+    const width=lineFocusedStage===null?lineExtent.width:8;
+    const height=lineFocusedStage===null?lineExtent.height:lineInput.stages[lineFocusedStage].count*6+1;
+    camera.zoom=Math.min((camera.right-camera.left)/width,(camera.top-camera.bottom)/height);
+  }
+  function focusLineStage(index) {
+    if(!lineInput||!Number.isInteger(index)||index<0||index>=lineInput.stages.length) return;
+    lineFocusedStage=index;
+    const x=(index-2)*7;
+    controls.target.set(x,0,0);camera.position.set(x,30,.9);fitLine();
+    camera.updateProjectionMatrix();controls.update();needsRender=true;
+  }
   function setLineLayout(input) {
+    lineInput=input;lineFocusedStage=null;
+    const maxCount=Math.max(...input.stages.map(stage=>stage.count));
+    const halfRows=(maxCount-1)*3;
+    lineExtent={width:35,height:(maxCount-1)*6+10.5};
     lineLayout.traverse(object=>{if(object.name==='floor-label'&&object.material?.map){object.material.map.dispose();object.material.dispose();}});
     lineLayout.clear();lineMarkers.length=0;
     input.stages.forEach((stage,index)=>{
-      const x=(index-2)*9,markers=[];
+      const x=(index-2)*7,markers=[];
       for(let unit=0;unit<stage.count;unit++) {
         const z=(unit-(stage.count-1)/2)*6;
         if(stage.id==='frame'&&snapshot) {
@@ -400,12 +419,13 @@ export function createView(host,onAssetStatus=()=>{}) {
         markers.push({indicator,product});
         label(`RESOURCE ${unit+1}`,x,z+2.05,lineLayout);
       }
-      label(['PREPARATION','FRAME ASSEMBLY','AVIONICS','BENCH CHECKS','FINAL CHECKS'][index],x,-12,lineLayout);
+      label(['PREPARATION','FRAME ASSEMBLY','AVIONICS','BENCH CHECKS','FINAL CHECKS'][index],x,-halfRows-3.3,lineLayout);
       const heading=lineLayout.children.at(-1);if(webgl) heading.scale.multiplyScalar(6.5);
       lineMarkers.push(markers);
     });
-    for(let i=0;i<input.operators;i++) {const person=operator.clone();person.position.set((i-(input.operators-1)/2)*.9,0,13);lineLayout.add(person);}
-    label(`${input.operators} SHARED ASSEMBLY OPERATORS`,0,14.1,lineLayout);
+    for(let i=0;i<input.operators;i++) {const person=operator.clone();person.position.set((i-(input.operators-1)/2)*.9,0,halfRows+3.1);lineLayout.add(person);}
+    label(`${input.operators} SHARED OPERATORS`,0,halfRows+4.2,lineLayout);
+    if(webgl) lineLayout.children.at(-1).scale.multiplyScalar(4);
     if(cameraMode==='line') {fitLine();camera.updateProjectionMatrix();}
     needsRender=true;
   }
@@ -650,5 +670,5 @@ export function createView(host,onAssetStatus=()=>{}) {
     else for (const guide of guides) guide.visible=false;
     render(now,changed);
   }
-  return {animate,setCamera,setLayout,highlight,setSupplyPlacement,setShiftState,setLineLayout,setLineState};
+  return {animate,setCamera,setLayout,highlight,setSupplyPlacement,setShiftState,setLineLayout,setLineState,focusLineStage};
 }

@@ -50,7 +50,7 @@ function profile(parent, points, thickness, finish, holes = []) {
   body.rotation.x = -Math.PI/2;
 }
 
-export function createProductView(host, onSelect) {
+export function createProductView(host, onSelect, {onExpand, onRotationChange, onCameraChange} = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x141c27);
   scene.add(new THREE.HemisphereLight(0xe9f3ff,0x6b829a,2.1));
@@ -65,16 +65,26 @@ export function createProductView(host, onSelect) {
   const camera = new THREE.OrthographicCamera(-1,1,1,-1,.01,25);
   const controls = new OrbitControls(camera,renderer.domElement);
   controls.enableDamping = webgl;
+  controls.enablePan = false;
+  // Let the landing page scroll normally over the model. Drag still orbits.
+  controls.enableZoom = false;
+  controls.autoRotateSpeed = .42;
   controls.minZoom = .85;
   controls.maxZoom = 8;
   let hostVisible = true;
   let selected = null;
   let isolated = false;
-  let amount = .8;
-  let targetAmount = .8;
+  let amount = 0;
+  let targetAmount = 0;
+  let rotating = true;
+  let intersecting = true;
+  let running = false;
+  let previousTime = 0;
+  let previousPaint = 0;
   let animation = 0;
   let needsRender = true;
   controls.addEventListener('change',() => { needsRender = true; });
+  controls.addEventListener('start', () => { setRotation(false); onCameraChange?.(null); });
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const objects = [];
   const partsById = new Map(components.map(component => [component.id,[]]));
@@ -220,26 +230,43 @@ export function createProductView(host, onSelect) {
     aids.add(guide);
   }
 
+  function updateFrustum() {
+    const aspect = host.clientWidth / Math.max(1, host.clientHeight);
+    const span = .41 + .17 * amount;
+    const half = Math.max(span, span / aspect);
+    Object.assign(camera, {left: -half * aspect, right: half * aspect, top: half, bottom: -half});
+    camera.updateProjectionMatrix();
+  }
+
   function fit() {
     const width = host.clientWidth;
     const height = host.clientHeight;
     if (!width || !height) return;
-    const aspect = width/height;
-    const half = Math.max(.56,.57/aspect);
-    Object.assign(camera,{left:-half*aspect,right:half*aspect,top:half,bottom:-half});
-    camera.updateProjectionMatrix();
-    renderer.setSize(width,height,false);
-    if(isolated) frameSelection();
+    updateFrustum();
+    renderer.setSize(width, height, false);
+    if (isolated) frameSelection();
+    needsRender = true;
+  }
+
+  function setRotation(value) {
+    rotating = Boolean(value) && !reducedMotion.matches;
+    controls.autoRotate = rotating;
+    onRotationChange?.(rotating);
     needsRender = true;
   }
 
   function setCamera(mode) {
-    controls.target.set(0,.008,0);
-    camera.position.copy(mode === 'top' ? vector(0,2,.001) : vector(.72,.84,1.35));
+    controls.target.set(0, .008, 0);
+    camera.position.copy(mode === 'top' ? vector(0, 2, .001) : vector(.72, .84, 1.35));
     camera.zoom = 1;
     camera.updateProjectionMatrix();
+    const wasRotating = controls.autoRotate;
+    controls.autoRotate = false;
     controls.update();
-    if(isolated) frameSelection();
+    controls.autoRotate = wasRotating;
+    if (isolated) frameSelection();
+    onCameraChange?.(mode);
+    needsRender = true;
   }
 
   function select(id) {
@@ -271,20 +298,36 @@ export function createProductView(host, onSelect) {
 
   const ray = new THREE.Raycaster();
   let pointerStart;
-  renderer.domElement.addEventListener('pointerdown',event => {
-    if (event.isPrimary && event.button === 0) pointerStart = [event.clientX,event.clientY];
+  const pointers = new Set();
+  renderer.domElement.addEventListener('pointerdown', event => {
+    pointers.add(event.pointerId);
+    if (pointers.size > 1) pointerStart = null;
+    else if (event.isPrimary && event.button === 0) pointerStart = {x: event.clientX, y: event.clientY, id: event.pointerId};
   });
-  renderer.domElement.addEventListener('pointercancel',() => { pointerStart = null; });
-  renderer.domElement.addEventListener('pointerup',event => {
-    if (!event.isPrimary || event.button !== 0 || !pointerStart) return;
-    const [x,y] = pointerStart;
+  function cancelPointer(event) {
+    pointers.delete(event.pointerId);
     pointerStart = null;
-    if (Math.hypot(event.clientX-x,event.clientY-y)>6) return;
-    const bounds = renderer.domElement.getBoundingClientRect();
-    ray.setFromCamera(new THREE.Vector2((x-bounds.left)/bounds.width*2-1,1-(y-bounds.top)/bounds.height*2),camera);
-    const [hit] = ray.intersectObjects(objects.filter(item=>item.group.visible).map(item=>item.group),true).filter(result => result.object.userData.partId);
-    if (hit) onSelect(hit.object.userData.partId);
+  }
+  renderer.domElement.addEventListener('pointercancel', cancelPointer);
+  renderer.domElement.addEventListener('lostpointercapture', cancelPointer);
+  renderer.domElement.addEventListener('pointermove', event => {
+    if (pointerStart && Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 6) pointerStart = null;
   });
+  renderer.domElement.addEventListener('pointerup', event => {
+    pointers.delete(event.pointerId);
+    if (!event.isPrimary || event.button !== 0 || pointerStart?.id !== event.pointerId) return;
+    const {x, y} = pointerStart;
+    pointerStart = null;
+    if (Math.hypot(event.clientX - x, event.clientY - y) > 6) return;
+    const bounds = renderer.domElement.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    ray.setFromCamera(new THREE.Vector2((x - bounds.left) / bounds.width * 2 - 1, 1 - (y - bounds.top) / bounds.height * 2), camera);
+    const [hit] = ray.intersectObjects(objects.filter(item => item.group.visible).map(item => item.group), true).filter(result => result.object.userData.partId);
+    if (!hit) return;
+    setRotation(false);
+    if (targetAmount === 0 && onExpand) onExpand();
+    else onSelect(hit.object.userData.partId);
+  }, {capture: true});
 
   function updateGuide(guide) {
     const positions = guide.geometry.attributes.position;
@@ -296,39 +339,93 @@ export function createProductView(host, onSelect) {
 
   guides.forEach(updateGuide);
 
-  function render() {
-    if (!hostVisible) return;
-    const remaining = targetAmount-amount;
+  function render(time) {
+    if (!running) return;
+    const delta = previousTime ? Math.min((time - previousTime) / 1000, .05) : 0;
+    // Keep the software-rendered fallback bounded on machines without WebGL.
+    if (!webgl && previousPaint && time - previousPaint < 1000 / 24) {
+      animation = requestAnimationFrame(render);
+      return;
+    }
+    previousTime = time;
+    previousPaint = time;
+    const remaining = targetAmount - amount;
     if (remaining !== 0) {
-      amount = !webgl || reducedMotion.matches || Math.abs(remaining)<.001 ? targetAmount : amount + remaining*.17;
-      for (const {group,position,offset} of objects) group.position.copy(position).addScaledVector(offset,amount);
-      aids.visible = !isolated&&amount>.07;
+      amount = !webgl || reducedMotion.matches || Math.abs(remaining) < .001 ? targetAmount : amount + remaining * (1 - Math.exp(-11 * delta));
+      for (const {group, position, offset} of objects) group.position.copy(position).addScaledVector(offset, amount);
+      aids.visible = !isolated && amount > .07;
       for (const guide of guides) updateGuide(guide);
-      if(isolated) frameSelection();
+      updateFrustum();
+      if (isolated) frameSelection();
       needsRender = true;
     }
-    controls.update();
+    controls.update(delta);
     if (needsRender) {
-      renderer.render(scene,camera);
+      renderer.render(scene, camera);
       needsRender = false;
     }
     animation = requestAnimationFrame(render);
   }
 
-  function setVisible(visible) {
-    if (hostVisible === visible) return;
-    hostVisible = visible;
+  function updateVisibility() {
+    const visible = hostVisible && intersecting && !document.hidden;
+    if (visible === running) return;
+    running = visible;
     if (visible) {
       fit();
+      previousTime = 0;
       animation = requestAnimationFrame(render);
     } else {
       cancelAnimationFrame(animation);
+      previousTime = 0;
     }
   }
 
-  new ResizeObserver(fit).observe(host);
+  function setVisible(value) {
+    hostVisible = Boolean(value);
+    updateVisibility();
+  }
+
+  const resize = new ResizeObserver(fit);
+  resize.observe(host);
+  const intersection = new IntersectionObserver(entries => {
+    intersecting = entries[0].isIntersecting;
+    updateVisibility();
+  });
+  intersection.observe(host);
+  document.addEventListener('visibilitychange', updateVisibility);
+  const motionChange = () => {
+    if (reducedMotion.matches) setRotation(false);
+  };
+  reducedMotion.addEventListener('change', motionChange);
   fit();
   setCamera('iso');
-  animation = requestAnimationFrame(render);
-  return {setCamera,select,setVisible,setIsolation(value) {isolated=value;updateIsolation();if(!value)setCamera('iso');},setExplosion(value) { targetAmount = value; }};
+  setRotation(!reducedMotion.matches);
+  updateVisibility();
+  return {
+    setCamera, select, setVisible, setRotation,
+    setIsolation(value) {
+      isolated = Boolean(value) && selected !== null;
+      if (isolated) setRotation(false);
+      updateIsolation();
+      if (!isolated) setCamera('iso');
+    },
+    setExplosion(value) {
+      targetAmount = Math.max(0, Math.min(1, value));
+      if (targetAmount > 0) setRotation(false);
+    },
+    dispose() {
+      running = false;
+      cancelAnimationFrame(animation);
+      resize.disconnect();
+      intersection.disconnect();
+      document.removeEventListener('visibilitychange', updateVisibility);
+      reducedMotion.removeEventListener('change', motionChange);
+      controls.dispose();
+      scene.traverse(object => object.geometry?.dispose());
+      guideMaterial.dispose();
+      renderer.dispose?.();
+      renderer.domElement.remove();
+    },
+  };
 }

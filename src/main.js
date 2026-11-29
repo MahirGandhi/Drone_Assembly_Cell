@@ -6,12 +6,15 @@ import {initProductTour} from './product-tour.js';
 import asset from '../data/asset-manifest.json';
 import {checkSupplyPlacement,supplyPositions} from './supply-layout.js';
 import {initLineStudy} from './line-study.js';
+import {initPages} from './pages.js';
+import './usability.css';
 
 const byId=id=>document.getElementById(id);
 byId('open-about').addEventListener('click', () => byId('about-station').showModal());
 for(const [key,[label]] of Object.entries(faults)) byId('fault').add(new Option(label,key));
 let view;
 let lineStudy;
+let pages;
 let supplyAssetLoaded=false;
 try {view=createView(byId('scene'),(message,loaded=false)=>{
   supplyAssetLoaded=loaded;
@@ -33,7 +36,7 @@ let activeStudy;
 let shiftPlaying=false;
 let shiftTime=0;
 let shiftLast;
-let cameraKey='top';
+let cameraKey='line';
 let liveCamera='top';
 const resources={operator:'Operator',robot:'Robot',fixture:'Fixture',inspection:'Inspection',authorization:'Operator restart'};
 function reset() {
@@ -128,6 +131,7 @@ function selectCamera(key) {
   document.body.dataset.workspace=wholeLine?'line':'cell';
   byId('workspace-cell').setAttribute('aria-pressed',String(!wholeLine));
   byId('workspace-line').setAttribute('aria-pressed',String(wholeLine));
+  byId('line-camera').textContent=wholeLine?'Reset line view':'View whole line';
   if(!wholeLine) lineStudy?.pause();
   else if(['running','waiting'].includes(cell.status)) {cell.stop();refresh();}
   if (key!=='plan') {
@@ -151,10 +155,12 @@ function selectCamera(key) {
 for (const key of ['top','iso','focus']) byId(key).onclick=()=>selectCamera(key);
 
 initProductTour({onShowPart(part) {
+  pages?.show('simulator',false);
   byId('guide-part').textContent=part.name;
   byId('guide-operation').textContent=part.work;
-  view?.highlight(part.station);
-  selectCamera('top');
+  const downstream=['controller','gps','radio','deck'].includes(part.id)?2:part.id==='props'?4:null;
+  if(downstream!==null) {lineStudy?.focus();view?.focusLineStage(downstream);byId('part-guide').hidden=false;}
+  else {view?.highlight(part.station);selectCamera('top');}
   byId('station').focus({preventScroll:true});
   byId('station').scrollIntoView({block:'nearest'});
 }});
@@ -332,9 +338,9 @@ function frame() {
 }
 requestAnimationFrame(frame);
 
-lineStudy=initLineStudy({onLayout:study=>view?.setLineLayout(study.input),onState:state=>view?.setLineState(state),onFocus:()=>selectCamera('line')});
+lineStudy=initLineStudy({onLayout:study=>{view?.setLineLayout(study.input);if(cameraKey==='line')selectCamera('line');},onState:state=>view?.setLineState(state),onFocus:()=>{if(cameraKey!=='line')selectCamera('line');},onStationFocus:index=>view?.focusLineStage(index)});
 byId('workspace-cell').onclick=()=>selectCamera(liveCamera);
-byId('workspace-line').onclick=byId('line-camera').onclick=()=>lineStudy.focus();
-document.querySelector('a[href="#line-study"]').onclick=event=>{event.preventDefault();lineStudy.focus();byId('line-study').scrollIntoView({block:'start'});};
-document.querySelector('a[href="#station-controls"]').addEventListener('click',()=>selectCamera(liveCamera));
+byId('workspace-line').onclick=()=>lineStudy.focus();
+byId('line-camera').onclick=()=>{lineStudy.focus();view?.setCamera('line');};
+pages=initPages({onLeaveSimulator(){lineStudy.pause();shiftPlaying=false;byId('shift-play').textContent='Play shift';if(['running','waiting'].includes(cell.status)){cell.stop();refresh();}}});
 lineStudy.calculate(false,false);

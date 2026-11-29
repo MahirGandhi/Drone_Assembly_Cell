@@ -1,0 +1,78 @@
+header { min-height:72px; height:auto; gap:16px; padding-block:12px; }
+header .header-tools { gap:8px; flex-wrap:wrap; }
+.header-tools button[aria-current=page] { border-color:#bfe68c; color:#d4edb8; background:#263228; }
+#simulator-page { max-width:1680px; margin:auto; }
+.page-title { padding:28px 22px 20px; }
+.page-title h1 { font-size:clamp(25px,3vw,36px); font-weight:600; letter-spacing:-.025em; }
+#simulator-page > .product-tour { width:calc(100% - 28px); margin:0 14px 22px; }
+.product-tour-heading h2 { font-size:21px; }
+.product-tour-heading, .product-tour-footer { padding:14px 18px; }
+.product-tour-action button { min-height:40px; }
+.primary[aria-pressed=true] { color:#162117; }
+.product-parts button { font-size:14px; }
+.workspace-tabs { padding:0 2px; }
+.workspace-tabs button { min-height:42px; }
+.line-heading h2 { margin:0 0 8px; font-size:24px; }
+.line-heading p { max-width:70ch; }
+.line-primary-fields { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.line-details > label { max-width:360px; margin:10px 0; }
+.line-primary-fields input, .line-primary-fields select { min-height:44px; }
+.line-details summary { padding:8px 0; }
+.line-study form > .actions { margin:14px 0; align-items:center; }
+.line-study form > .actions > button { min-height:42px; }
+.result-state { font-size:14px; line-height:1.5; color:#bad0da; margin-top:10px; }
+.result-state[data-stale=true] { background:#3b3022; border-left:3px solid #e3bd76; color:#f0d5aa; padding:10px 12px; }
+#line-results.is-stale { opacity:.65; }
+.forecast-heading { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:16px 0 8px; }
+.forecast-heading h3 { margin:0; font-size:17px; }
+.target-badge { font-size:14px; border-radius:4px; padding:5px 9px; background:#263e2e; color:#c3e7b7; }
+.target-badge[data-met=false] { background:#472b28; color:#f4b3a5; }
+.line-kpis { margin-top:12px; }
+.line-kpis small { letter-spacing:.03em; }
+.line-kpis strong { font-size:clamp(23px,2.2vw,30px); }
+.plan-comparison { margin-top:16px; }
+.plan-comparison summary { cursor:pointer; font-size:14px; padding:8px 0; }
+.plan-comparison p { color:#bdccd5; font-size:14px; line-height:1.6; margin-top:8px; }
+.line-playback { border-top:1px solid #364552; padding-top:14px; }
+.line-playback .playback-label { width:100%; margin:0; font-size:14px; color:#dae7ec; }
+.playback-label span { font-size:13px; color:#a9c2d1; margin-left:8px; }
+.line-playback #line-live-counts { font-size:14px; margin:0; }
+.line-playback label { font-size:13px; }
+.line-monitor { max-height:calc(clamp(400px,62vh,820px) + 60px); overflow:auto; align-content:start; }
+.line-monitor .metrics strong { font-size:25px; }
+.line-live-stations { gap:10px; }
+.line-live-stations li { padding-top:10px; border-top:1px solid #34434c; }
+.line-live-stations span { font-size:13px; }
+.line-live-stations small { font-size:12px; }
+body[data-workspace=line] [data-camera-scope=cell], body[data-workspace=cell] .line-flow { display:none; }
+body[data-workspace=line] .engineering-status { display:block; }
+.line-flow { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:0; list-style:none; padding:0; margin:0; border-bottom:1px solid #35434d; background:#151c24; }
+.line-flow li { min-width:0; border-right:1px solid #35434d; }
+.line-flow li:last-child { border-right:0; }
+.line-flow button { width:100%; height:100%; text-align:left; border:0; border-radius:0; background:transparent; padding:12px; display:grid; align-content:start; gap:6px; font-weight:400; }
+.line-flow strong { font-size:13px; line-height:1.4; }
+.line-flow span { font-size:12px; color:#bdd0d9; }
+.line-flow small { font-size:12px; letter-spacing:0; }
+.state-key { display:flex; flex-wrap:wrap; gap:5px 12px; font-size:12px; margin-top:6px; }
+.state-key span:nth-child(1) { color:#b1df87; }.state-key span:nth-child(2) {color:#efc66b;}.state-key span:nth-child(3) {color:#f49d8b;}.state-key span:nth-child(4) {color:#bbc7cd;}
+#line-scene-details { max-width:min(600px,100%); }
+.time-breakdown { display:flex; height:20px; margin:14px 0 10px; overflow:hidden; border-radius:4px; background:#38444e; }
+.time-breakdown span { min-width:0; }
+.time-key { display:flex; flex-wrap:wrap; gap:10px 18px; padding:0; list-style:none; color:#c4d3dc; font-size:14px; }
+.time-key i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; }
+#line-analysis details { margin-top:16px; }.analysis-details summary { cursor:pointer; padding:8px 0; }
+.basis-page { max-width:1120px; margin:0 auto; padding:32px 24px 48px; }
+.basis-page h1 { font-size:30px; margin-bottom:12px; font-weight:600; }
+.basis-page h2 { font-size:21px; margin:30px 0 12px; }
+.basis-page p { font-size:16px; line-height:1.7; color:#c1ced8; max-width:88ch; margin:12px 0; }
+.basis-page table { width:100%; border-collapse:collapse; font-size:14px; line-height:1.6; }
+.basis-page th,.basis-page td { text-align:left; vertical-align:top; padding:12px; border-bottom:1px solid #35414c; }
+.basis-page a { color:#c4e99a; overflow-wrap:anywhere; }
+.basis-page .engineering-status { margin:24px 0; padding:16px; border:1px solid #35414c; border-radius:6px; }
+.about-station { width:min(740px,calc(100% - 24px)); padding:24px; }
+.about-station h3 { font-size:17px; margin:22px 0 8px; }
+.about-station ul { padding-left:22px; line-height:1.65; color:#c4d0dc; }
+.about-station li { margin:10px 0; }
+@media(max-width:900px) { .line-primary-fields {grid-template-columns:repeat(2,minmax(0,1fr));} .line-flow {grid-template-columns:repeat(5,minmax(130px,1fr));overflow-x:auto;} }
+@media(max-width:700px) { header {padding:12px 14px;} .brand {gap:8px;} .brand small {display:none;} header .header-tools {gap:6px;} .header-tools button {padding:7px 9px;font-size:13px;} .page-title {padding:22px 14px 16px;} #simulator-page>.product-tour {width:calc(100% - 20px);margin-inline:10px;} .line-monitor {max-height:none;} .basis-page {padding:24px 14px;} .basis-page table {min-width:650px;} .line-kpis {gap:16px 10px;} }
+@media(max-width:700px) { header {flex-wrap:wrap;} header .header-tools {display:grid;width:100%;grid-template-columns:.9fr 1.8fr .65fr;} .header-tools button {min-height:40px;line-height:1.3;} }
