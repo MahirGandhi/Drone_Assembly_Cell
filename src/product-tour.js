@@ -38,6 +38,7 @@ export function initProductTour() {
 
   function toggleAssembly() {
     expanded = !expanded;
+    callouts.removeAttribute('data-ready');
     section.dataset.expanded = String(expanded);
     toggle.setAttribute('aria-expanded', String(expanded));
     toggle.textContent = expanded ? 'Assemble' : 'Explode view';

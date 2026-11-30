@@ -370,7 +370,9 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
     controls.update(delta);
     if (needsRender) {
       renderer.render(scene, camera);
-      if (onPaint && amount > 0) {
+      // Label order is based on the final pose. Sorting moving anchors makes
+      // labels jump between columns or rows when parts cross during the reveal.
+      if (onPaint && targetAmount === 1 && amount === targetAmount) {
         onPaint(components.map(({id}) => {
           const object = partsById.get(id)?.[0];
           if (!object) return {x:50,y:50};

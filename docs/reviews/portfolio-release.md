@@ -6,3 +6,4 @@
 - The verification uses synthetic operating assumptions. Physical cycle times, failure rates, robot paths and fastening remain unqualified.
 - Final browser checks covered the 18 callouts and engineering evidence rows, About, the comparison download event, and the parts reveal and recalculation in a 390 px iframe (375 px content width after the scrollbar). This was a browser width check. Physical touch input, GPU rendering, and forced renderer failure were not tested in the cloud browser.
 - All 23 automated tests, the checked production build, and the Git whitespace check passed. The build reports a bundle-size advisory.
+- Exploded-view callouts now use the settled pose. Repeated keyboard expand and collapse checks produced identical positions and cleared the overlay on collapse in the SVG preview. Code review covered interruption, resize and reduced motion. Hardware WebGL was not available in the preview.
