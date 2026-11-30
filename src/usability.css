@@ -181,3 +181,50 @@ body[data-workspace=cell] .cell-settings:not([open]) > :not(summary) { display:n
   #simulation-workspace { padding-inline:14px; }
   body[data-workspace=line] .viewport { height:180px; }
 }
+
+body[data-workspace=cell] #line-comparison { display:none; }
+#simulation-workspace #line-study, #simulation-workspace .controls,
+#simulation-workspace #line-comparison, .basis-page .engineering-status {
+  color:#222725; background:transparent; border:0; border-radius:0;
+}
+#simulation-workspace #line-comparison { grid-column:1/-1; padding:16px 0; }
+#simulation-workspace #line-study { padding-inline:0; }
+#simulation-workspace .controls label, #line-comparison p, .basis-page p,
+.about-station p, .about-station ul { color:#454744; }
+#simulation-workspace .controls :is(input,select,button), #line-comparison button,
+#station-details :is(input,select), .about-station :is(input,select,button), .basis-page button {
+  color:#222725; background:#fbfaf7; border-color:#bdb6a8;
+}
+#simulation-workspace .controls button.primary { background:#9a452b; border-color:#9a452b; color:white; }
+#simulation-workspace .line-details, #simulation-workspace .line-playback { border-color:#d3ccc1; }
+#simulation-workspace .line-details p, #simulation-workspace .playback-label,
+#simulation-workspace .playback-label span, #simulation-workspace .evidence-tag { color:#454744; }
+.line-primary-fields { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.line-flow { background:#f5f3ee; border-color:#d3ccc1; }
+.line-flow li { border-color:#d3ccc1; }
+.line-flow span,.line-flow small { color:#454744; }
+.line-flow button[aria-pressed=true] { color:#742f1a; background:#f1e7dd; }
+.line-flow button[data-state=blocked] .flow-state,
+.line-flow button[data-state=repair] .flow-state { color:#9b3328; font-weight:700; }
+.station-inputs { display:grid; gap:10px; grid-template-columns:repeat(4,minmax(0,1fr)); margin:12px 0; }
+#station-details label { min-width:0; color:#454744; }
+#station-details input { width:100%; min-width:0; }
+#watch-cell { margin-top:10px; }
+#loading-method { max-width:320px; }
+#line-comparison table { border-collapse:collapse; width:100%; }
+#line-comparison th,#line-comparison td { padding:10px 8px; text-align:left; border-bottom:1px solid #d3ccc1; }
+#line-comparison p,#line-comparison summary { margin:10px 0; }
+#layout-suggestion { border-left:3px solid #9a452b; padding:8px 12px; margin:14px 0; }
+#line-run-details { margin-top:14px; }
+.about-station { color:#222725; background:#f5f3ee; }
+.basis-page a { color:#823922; }
+@media(max-width:640px) {
+  .line-primary-fields { grid-template-columns:1fr; }
+  .station-inputs { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #line-comparison th,#line-comparison td { font-size:13px; }
+}
+#line-analysis { color:#222725; background:#fbfaf7; border-color:#d3ccc1; }
+#line-analysis p, #line-analysis .time-key, #line-playback #line-clock, #line-takt { color:#454744; }
+.result-state { color:#454744; }
+#line-comparison .table-scroll { overflow-x:auto; }
+html { scroll-behavior:auto; }

@@ -6,8 +6,10 @@ const n=value=>Number(value).toFixed(1);
 const names={working:'Working',rework:'Repair and recheck','scrap-handling':'Scrap handling','staff-wait':'Waiting for operator',blocked:'Blocked',repair:'Equipment repair','repair-wait':'Waiting for technician','planned-stop':'Scheduled pause',idle:'Awaiting input'};
 export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) {
   const form=byId('line-form'),initial=defaultLineInputs();
-  let study,playing=false,time=0,last=performance.now(),lastUI=0,busy=false,stale=true;
+  let baseline,study,suggestion,playing=false,time=0,last=performance.now(),lastUI=0,busy=false,stale=true;
   const stationNames=['Lower-frame prep','Frame assembly','Avionics installation','Bench test','Final assembly & inspection'];
+  initial.auto=false;
+  Object.assign(initial.stages[1],{seconds:220.6,touch:93});
   let selectedStage=null;
   const inputLabels={count:'Parallel workstations',seconds:'Total cycle time in seconds',touch:'Operator work in seconds',defect:'First-pass failures in percent',area:'Footprint per workstation in square metres',cost:'Installed cost per workstation in dollars'};
   const field=(name,label,value,min,max,step='1')=>`<label>${label}<input name="${name}" type="number" value="${value}" min="${min}" max="${max}" step="${step}" required></label>`;
@@ -35,9 +37,38 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
     byId('station-detail-name').textContent=stationNames[index];
     byId('watch-cell').hidden=index!==1;
     update();
+    byId('station-detail-requirement').textContent=lineStages[index].requirement;
+    byId('loading-method').hidden=index!==1;
+    syncStationInputs();
     onStationFocus(index);
   }));
-  for(const [value,label] of [['run','Calculate output'],['search','Suggest a layout']]) form.querySelector(`button[value="${value}"]`).textContent=label;
+  for(const key of ['count','seconds','touch','defect']) {
+    const label=document.createElement('label');
+    label.dataset.field=key;
+    const input=document.createElement('input');
+    input.type='number';
+    label.append(inputLabels[key],input);
+    byId('station-detail-inputs').append(label);
+    input.addEventListener('input',()=>{
+      const control=form.elements.namedItem('s'+selectedStage+'-'+key);
+      control.value=input.value;
+      markStale();
+    });
+  }
+  function syncStationInputs() {
+    if(selectedStage===null) return;
+    for(const label of byId('station-detail-inputs').querySelectorAll('label')) {
+      const original=form.elements.namedItem('s'+selectedStage+'-'+label.dataset.field);
+      const input=label.querySelector('input');
+      for(const attribute of ['min','max','step']) input.setAttribute(attribute,original.getAttribute(attribute));
+      input.value=original.value;
+    }
+  }
+  function updateTakt() {
+    const target=Number(form.elements.namedItem('target').value);
+    const minutes=Number(form.elements.namedItem('minutes').value);
+    byId('line-takt').textContent=target>0&&minutes>0?'Takt time: '+n(minutes*60/target)+' s per required good unit':'';
+  }
   function read() {
     const input=defaultLineInputs(),values=new FormData(form);
     for(const key of Object.keys(input)) if(typeof input[key]==='number'&&values.has(key)) input[key]=Number(values.get(key));
@@ -51,9 +82,17 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
   function setAvailability() {
     const disabled=!study||stale||busy;
     for(const id of ['line-play','line-time','line-export']) byId(id).disabled=disabled;
+    byId('suggest-layout').hidden=disabled||study.nominal.good>=study.input.target;
+    for(const input of byId('station-detail-inputs').querySelectorAll('input')) input.disabled=busy;
+    byId('apply-layout').disabled=busy;
   }
-  function markStale(message='Inputs changed. Calculate output again to update the forecast and replay.') {
-    pause();stale=true;setAvailability();
+  function clearSuggestion() {
+    suggestion=undefined;
+    byId('layout-suggestion').hidden=true;
+    byId('apply-layout').hidden=true;
+  }
+  function markStale(message='Inputs changed. Run the comparison again to update the results and replay.') {
+    pause();stale=true;clearSuggestion();updateTakt();setAvailability();
     byId('line-result-state').textContent=study?'Previous calculation: '+message:message;
     byId('line-result-state').dataset.stale='true';
     byId('line-results').dataset.stale=String(Boolean(study));
@@ -81,11 +120,25 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
     }
     onState(snapshot,playing);
   }
-  function display(search,previous) {
-    const r=study.nominal,input=study.input,metrics=designMetrics(input),target=input.target,met=r.good>=target;
-    const baseline=study.designs.find(design=>design.operators===previous.operators&&design.counts.every((count,index)=>count===previous.stages[index].count));
-    const comparison=search?`<details class="plan-comparison"><summary>Compare entered and suggested plans</summary><p>${study.designs.length} designs evaluated. ${met?'The selected plan meets the target in the nominal scenario.':'No evaluated design meets the target; this is the highest-output plan found.'}</p><div class="table-scroll"><table><thead><tr><th scope="col">Plan measure</th><th scope="col">Entered plan</th><th scope="col">Suggested plan</th></tr></thead><tbody><tr><th scope="row">Accepted assemblies</th><td>${baseline?.good??'—'}</td><td>${r.good}</td></tr><tr><th scope="row">Shared operators</th><td>${previous.operators}</td><td>${input.operators}</td></tr>${input.stages.map((stage,index)=>`<tr><th scope="row">${stationNames[index]}: workstations</th><td>${previous.stages[index].count}</td><td>${stage.count}</td></tr>`).join('')}</tbody></table></div><p>The search tests at most 24 designs and does not prove a global optimum. Search limits and priorities apply to the suggested plan.</p></details>`:'';
-    byId('line-results').innerHTML=`<div class="forecast-heading"><h3>Full-shift forecast</h3><span class="target-badge" data-met="${met}">${met?'Target met':target-r.good+' short of target'}</span></div><div class="line-kpis"><div><small>ACCEPTED OUTPUT</small><strong>${r.good} / ${target}</strong><span>assemblies in ${n(input.seconds/60)} min</span></div><div><small>REQUIRED PACE</small><strong>${n(input.seconds/target)} s</strong><span>per accepted assembly</span></div><div><small>FIRST-PASS YIELD</small><strong>${r.firstPassYield===null?'—':n(r.firstPassYield*100)+'%'}</strong><span>finished assemblies only</span></div><div><small>OPERATOR TIME / ASSEMBLY</small><strong>${r.laborMinutesPerGood===null?'—':n(r.laborMinutesPerGood)+' min'}</strong><span>per accepted assembly</span></div></div><p>${study.conditionalTargetInterval?`Nominal output: ${r.good}. Sampled output: ${study.sampleRange.join('–')} accepted assemblies across ${study.samples.length} runs.`:`One deterministic scenario: ${r.good} accepted assemblies.`} Planning model · uncalibrated.</p><p>${metrics.equipment} workstations · ${input.operators} assembly operators + ${input.technicians} maintenance technician${input.technicians===1?'':'s'} · ${n(metrics.area)} m² equipment footprint. ${metrics.allPriced?'Entered installed equipment cost: $'+metrics.pricedCapital.toLocaleString()+'.':'Equipment costs are incomplete; ranking uses workstation count.'}</p>${comparison}`;
+  function display() {
+    const r=study.nominal,input=study.input,metrics=designMetrics(input),target=input.target;
+    const describe=(run)=>{
+      const output=run.nominal;
+      const gap=output.good-run.input.target;
+      const fpy=output.firstPassYield;
+      return [
+        output.good+' / '+run.input.target+' ('+(gap===0?'target met':Math.abs(gap)+(gap<0?' short':' above target'))+')',
+        n(output.good/(run.input.seconds/3600))+' good units/hour',
+        fpy===null?'N/A':n(fpy*100)+'%',
+        String(output.wip),
+      ];
+    };
+    const original=describe(baseline), compared=describe(study);
+    const labels=['Good units per shift','Throughput rate','First-pass yield','End-of-shift WIP'];
+    const rows=labels.map((label,index)=>'<tr><th scope="row">'+label+'</th><td>'+original[index]+'</td><td>'+compared[index]+'</td></tr>').join('');
+    const blocked=r.stations.reduce((max,station)=>station.blocked>max.blocked?station:max);
+    const observed=blocked.blocked>0?stationNames[blocked.index]+' accumulated '+n(blocked.blocked/60)+' workstation-minutes waiting for transfer.':'No workstation time was lost waiting for transfer in this run.';
+    byId('line-results').innerHTML='<div class="table-scroll"><table><thead><tr><th scope="col">Modeled measure</th><th scope="col">Baseline</th><th scope="col">Your scenario</th></tr></thead><tbody>'+rows+'</tbody></table></div><p>'+observed+'</p><p>'+metrics.equipment+' workstations, '+input.operators+' assembly operators and '+n(metrics.area)+' m² equipment footprint.</p>';
     const confidence=study.conditionalTargetInterval?`${study.targetMet} of ${study.samples.length} runs met demand. Conditional 95% Wilson interval: ${n(study.conditionalTargetInterval[0]*100)}–${n(study.conditionalTargetInterval[1]*100)}%. This describes sampling under the entered assumptions and excludes parameter uncertainty.`:'This scenario is deterministic. Repeating it does not establish statistical confidence.';
     const breakdown=[
       ['busy','Working, rework and scrap handling','#a5ce77'],['staffWait','Waiting for an operator','#e8bd68'],
@@ -94,47 +147,107 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
     ].map(([key,label,color])=>({key,label,color,seconds:r.stations.reduce((total,stage)=>total+stage[key],0)}));
     const total=breakdown.reduce((sum,item)=>sum+item.seconds,0);
     const key=breakdown.map(item=>`<span><i style="background:${item.color}"></i>${item.label}: ${n(item.seconds/60)} min (${n(total?item.seconds/total*100:0)}%)</span>`).join('');
-    byId('line-analysis').innerHTML=`<h2>Where production time went</h2><p>Full-shift time across all workstations. Times add across parallel workstations.</p><div class="time-breakdown" role="img" aria-label="Workstation time breakdown; values listed below">${breakdown.map(item=>`<span style="width:${total?item.seconds/total*100:0}%;background:${item.color}" title="${item.label}: ${n(item.seconds/60)} min"></span>`).join('')}</div><div class="time-key">${key}</div><details class="analysis-details"><summary>Station details and model limits</summary><p>End-of-shift work in process: ${r.wip} · scrap: ${r.scrap} · equipment failures: ${r.repairs} · repair-and-recheck attempts: ${r.reworkAttempts} · mean accepted lead time: ${r.leadSeconds===null?'—':n(r.leadSeconds/60)+' min'}.</p><div class="table-scroll"><table><thead><tr><th>Workstation</th><th>Parallel stations</th><th>Productive utilization</th><th>Wait for operator</th><th>Blocked transfer</th><th>Equipment downtime</th><th>Scheduled pause</th><th>Unoccupied time</th></tr></thead><tbody>${r.stations.map((stage,index)=>`<tr><th scope="row">${stationNames[index]}</th><td>${stage.count}</td><td>${n(stage.utilization*100)}%</td><td>${n(stage.staffWait/60)} min</td><td>${n(stage.blocked/60)} min</td><td>${n(stage.down/60)} min</td><td>${n(stage.planned/60)} min</td><td>${n(stage.unoccupied/60)} min</td></tr>`).join('')}</tbody></table></div><p>Working time includes processing, rework and scrap handling. Downtime includes waiting for a technician and repair. Scheduled pause is time occupied work spent paused. Unoccupied time includes startup and waiting for incoming work. Work in process = admitted assemblies − accepted − scrapped. Material transfer time, inspection detection errors, worker travel and special-cause disruptions are outside this model. Search evaluates at most 24 designs and does not prove global optimality.</p></details><details class="analysis-details"><summary>Sampling and confidence</summary><p>${confidence} Factory predictive accuracy remains unvalidated.</p></details>`;
+    byId('line-analysis').innerHTML=`<h2>Where production time went</h2><p>Full-shift time across all workstations. Times add across parallel workstations.</p><div class="time-breakdown" role="img" aria-label="Workstation time breakdown; values listed below">${breakdown.map(item=>`<span style="width:${total?item.seconds/total*100:0}%;background:${item.color}" title="${item.label}: ${n(item.seconds/60)} min"></span>`).join('')}</div><div class="time-key">${key}</div><details class="analysis-details"><summary>Station details and model limits</summary><p>End-of-shift work in process: ${r.wip} · scrap: ${r.scrap} · equipment failures: ${r.repairs} · repair-and-recheck attempts: ${r.reworkAttempts} · direct labor: ${r.laborMinutesPerGood===null?'—':n(r.laborMinutesPerGood)+' operator min/good unit'} · mean accepted lead time: ${r.leadSeconds===null?'—':n(r.leadSeconds/60)+' min'}.</p><div class="table-scroll"><table><thead><tr><th>Workstation</th><th>Parallel stations</th><th>Productive utilization</th><th>Wait for operator</th><th>Blocked transfer</th><th>Equipment downtime</th><th>Scheduled pause</th><th>Unoccupied time</th></tr></thead><tbody>${r.stations.map((stage,index)=>`<tr><th scope="row">${stationNames[index]}</th><td>${stage.count}</td><td>${n(stage.utilization*100)}%</td><td>${n(stage.staffWait/60)} min</td><td>${n(stage.blocked/60)} min</td><td>${n(stage.down/60)} min</td><td>${n(stage.planned/60)} min</td><td>${n(stage.unoccupied/60)} min</td></tr>`).join('')}</tbody></table></div><p>Working time includes processing, rework and scrap handling. Downtime includes waiting for a technician and repair. Scheduled pause is time occupied work spent paused. Unoccupied time includes startup and waiting for incoming work. Work in process = admitted assemblies − accepted − scrapped. Material transfer time, inspection detection errors, worker travel and special-cause disruptions are outside this model. Search evaluates at most 24 designs and does not prove global optimality.</p></details><details class="analysis-details"><summary>Sampling and confidence</summary><p>${confidence} Factory predictive accuracy remains unvalidated.</p></details>`;
     byId('line-playback').hidden=false;byId('line-time').max=input.seconds;
     byId('line-results').dataset.stale='false';
     byId('line-results').classList.remove('is-stale');
+    byId('line-study').querySelector('.evidence-tag').textContent='Simulation · assumed inputs';
     byId('line-result-state').dataset.stale='false';
     byId('line-result-state').textContent='Calculation complete. The forecast covers the full shift; replay clock shows its current position.';
     onLayout(study);update();
   }
   async function calculate(search=false,focus=true) {
     if(busy) return;
-    markStale('Recalculation requested.');
-    if(!form.reportValidity()) return;
-    const input=read(),previous=structuredClone(input);busy=true;byId('line-error').hidden=true;setAvailability();
-    const controls=[...form.elements],disabled=controls.map(control=>control.disabled);controls.forEach(control=>control.disabled=true);
-    byId('line-calculating').textContent='Calculating the schedule…';
+    if(!search) markStale('Recalculation requested.');
+    else if(stale||!study||study.nominal.good>=study.input.target) return;
+    else pause();
+    const invalid=[...form.elements].find(control=>control.willValidate&&!control.validity.valid);
+    if(invalid) {
+      for(let container=invalid.parentElement;container;container=container.parentElement) {
+        if(container.tagName==='DETAILS') container.open=true;
+      }
+      invalid.reportValidity();
+      return;
+    }
+    const input=search?study.input:read();
+    busy=true;
+    byId('line-error').hidden=true;
+    const controls=[...form.elements],disabled=controls.map(control=>control.disabled);
+    controls.forEach(control=>control.disabled=true);
+    setAvailability();
+    byId('line-calculating').textContent=search?'Testing alternative layouts…':'Calculating the schedule…';
     try {
-      study=await studyLine(input,{search,onProgress:count=>{byId('line-calculating').textContent=`${count} design${count===1?'':'s'} evaluated…`;}});
+      const result=await studyLine(input,{search});
+      if(search) {
+        showSuggestion(result);
+        return;
+      }
+      study=result;
+      baseline??=result;
       time=Math.min(focus?0:600,study.input.seconds);
-      study.input.stages.forEach((stage,index)=>form.elements.namedItem(`s${index}-count`).value=stage.count);
-      form.elements.namedItem('operators').value=study.input.operators;
-      display(search,previous);stale=false;
-      byId('line-study').querySelector('.evidence-tag').textContent='Planning model · uncalibrated';
+      stale=false;
+      display();
       if(focus) onFocus();
-    } catch(error) {byId('line-error').textContent=error.message;byId('line-error').hidden=false;markStale('Recalculation failed. Check the inputs and calculate again.');}
-    finally {controls.forEach((control,index)=>control.disabled=disabled[index]);byId('line-calculating').textContent='';busy=false;setAvailability();}
+    } catch(error) {
+      byId('line-error').textContent=error.message;
+      byId('line-error').hidden=false;
+      if(!search) markStale('Recalculation failed. Check the inputs and try again.');
+    } finally {
+      controls.forEach((control,index)=>control.disabled=disabled[index]);
+      byId('line-calculating').textContent='';
+      busy=false;
+      setAvailability();
+    }
   }
+  function showSuggestion(result) {
+    suggestion=result;
+    const changes=result.input.stages.flatMap((stage,index)=>{
+      const delta=stage.count-study.input.stages[index].count;
+      return delta?[stationNames[index]+' '+(delta>0?'+':'')+delta+(Math.abs(delta)===1?' workstation':' workstations')]:[];
+    });
+    const labor=result.input.operators-study.input.operators;
+    if(labor) changes.unshift('Assembly operators '+(labor>0?'+':'')+labor);
+    const gap=result.input.target-result.nominal.good;
+    const panel=byId('layout-suggestion');
+    panel.textContent=(gap>0?'Best tested layout: '+gap+' units short. ':'Suggested layout meets the target in this run. ')+result.nominal.good+' good units per shift. '+(changes.length?changes.join(', ')+'.':'Same staffing and workstations.')+' '+result.designs.length+' layouts tested.';
+    panel.hidden=false;
+    byId('apply-layout').hidden=false;
+    panel.scrollIntoView({block:'nearest'});
+  }
+  byId('apply-layout').onclick=()=>{
+    if(!suggestion||stale||busy) return;
+    pause();
+    study=suggestion;
+    clearSuggestion();
+    form.elements.namedItem('operators').value=study.input.operators;
+    study.input.stages.forEach((stage,index)=>form.elements.namedItem('s'+index+'-count').value=stage.count);
+    syncStationInputs();
+    time=0;
+    display();
+    byId('line-export').focus();
+  };
   form.addEventListener('submit',event=>{event.preventDefault();calculate(event.submitter?.value==='search');});
-  form.addEventListener('input',()=>markStale());
+  form.addEventListener('input',()=>{
+    syncStationInputs();
+    markStale();
+  });
   form.addEventListener('change',()=>markStale());
   form.elements.namedItem('auto').addEventListener('change',()=>{
     const auto=form.elements.namedItem('auto').value==='true';
-    form.elements.namedItem('s1-seconds').value=auto?192.6:220.6;form.elements.namedItem('s1-touch').value=auto?36:93;
+    form.elements.namedItem('s1-seconds').value=auto?192.6:220.6;
+    form.elements.namedItem('s1-touch').value=auto?36:93;
+    syncStationInputs();
+    markStale();
   });
+  updateTakt();
   byId('line-loss-example').onclick=()=>{
     for(const [key,value] of Object.entries({mtbf:7200,repairSeconds:180,reworkSeconds:60,repairSuccess:80,maxReworks:2,stopAt:12600,stopSeconds:900,'s3-defect':5,variationPercent:10})) form.elements.namedItem(key).value=value;
-    markStale('Example assumptions loaded. Calculate output again.');
+    markStale('Example assumptions loaded. Run the comparison to see the results.');
   };
   byId('line-export').onclick=()=>{
     if(!study||stale||busy) return;
-    const url=URL.createObjectURL(new Blob([JSON.stringify(study,null,2)],{type:'application/json'}));
-    const link=document.createElement('a');link.href=url;link.download='x500-line-study.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const url=URL.createObjectURL(new Blob([JSON.stringify({schemaVersion:1,baseline,scenario:study},null,2)],{type:'application/json'}));
+    const link=document.createElement('a');link.href=url;link.download='x500-shift-comparison.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   byId('line-play').onclick=()=>{if(!study||stale||busy) return;onFocus();if(time>=study.input.seconds) time=0;playing=!playing;last=performance.now();byId('line-play').textContent=playing?'Pause shift':'Play shift';update();};
   byId('line-time').oninput=()=>{if(!study||stale||busy) return;pause();time=Number(byId('line-time').value);onFocus();update();};
