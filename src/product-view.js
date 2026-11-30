@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeRenderer } from './renderer.js';
-import geometry from '../data/reference-geometry.json';
+import geometry from '../data/reference-geometry.json' with {type:'json'};
 import { components } from './product.js';
 
 const vector = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -50,10 +50,10 @@ function profile(parent, points, thickness, finish, holes = []) {
   body.rotation.x = -Math.PI/2;
 }
 
-export function createProductView(host, onSelect, {onExpand, onRotationChange, onCameraChange} = {}) {
+export function createProductView(host, onSelect, {onExpand, onRotationChange, onCameraChange, onPaint} = {}) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x141c27);
-  scene.add(new THREE.HemisphereLight(0xe9f3ff,0x6b829a,2.1));
+  scene.background = new THREE.Color(0xeeeae2);
+  scene.add(new THREE.HemisphereLight(0xfffbf2,0xb3a79b,2.3));
   const light = new THREE.DirectionalLight(0xf5f0e5,2.5);
   light.position.set(-2,4,3);
   scene.add(light);
@@ -68,7 +68,11 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
   controls.enablePan = false;
   // Let the landing page scroll normally over the model. Drag still orbits.
   controls.enableZoom = false;
-  controls.autoRotateSpeed = .42;
+  controls.autoRotateSpeed = 1.25;
+  controls.enableRotate = false;
+  renderer.domElement.style.touchAction = "pan-y";
+  const motionStart = {elapsed: 0};
+  const labelPosition = new THREE.Vector3();
   controls.minZoom = .85;
   controls.maxZoom = 8;
   let hostVisible = true;
@@ -359,9 +363,21 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
       if (isolated) frameSelection();
       needsRender = true;
     }
+    if (rotating) {
+      motionStart.elapsed += delta;
+      if (motionStart.elapsed >= 4) setRotation(false);
+    }
     controls.update(delta);
     if (needsRender) {
       renderer.render(scene, camera);
+      if (onPaint && amount > 0) {
+        onPaint(components.map(({id}) => {
+          const object = partsById.get(id)?.[0];
+          if (!object) return {x:50,y:50};
+          object.getWorldPosition(labelPosition).project(camera);
+          return {x:(labelPosition.x + 1) * 50,y:(1 - labelPosition.y) * 50};
+        }));
+      }
       needsRender = false;
     }
     animation = requestAnimationFrame(render);
@@ -412,7 +428,8 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
     },
     setExplosion(value) {
       targetAmount = Math.max(0, Math.min(1, value));
-      if (targetAmount > 0) setRotation(false);
+      setRotation(false);
+      setCamera('iso');
     },
     dispose() {
       running = false;

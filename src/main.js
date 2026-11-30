@@ -154,16 +154,7 @@ function selectCamera(key) {
 }
 for (const key of ['top','iso','focus']) byId(key).onclick=()=>selectCamera(key);
 
-initProductTour({onShowPart(part) {
-  pages?.show('simulator',false);
-  byId('guide-part').textContent=part.name;
-  byId('guide-operation').textContent=part.work;
-  const downstream=['controller','gps','radio','deck'].includes(part.id)?2:part.id==='props'?4:null;
-  if(downstream!==null) {lineStudy?.focus();view?.focusLineStage(downstream);byId('part-guide').hidden=false;}
-  else {view?.highlight(part.station);selectCamera('top');}
-  byId('station').focus({preventScroll:true});
-  byId('station').scrollIntoView({block:'nearest'});
-}});
+initProductTour();
 const supplyStudy=byId('supply-study');
 function updateSupplyLayout(showCamera) {
   if (!supplyAssetLoaded) {

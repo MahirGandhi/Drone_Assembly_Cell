@@ -1,27 +1,30 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Explore the X500 drone, follow frame assembly and compare manufacturing capacity, staffing and production losses."><title>X500 · Assembly Engineering</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Explore the X500 drone, follow frame assembly and compare manufacturing capacity, staffing and production losses."><title>X500 Drone Assembly Line</title></head>
 <body data-workspace="line" data-page="simulator">
 <header>
-  <div class="brand"><span class="logo" aria-hidden="true">✣</span><div><strong>X500</strong><small>Assembly engineering</small></div></div>
+  <div class="brand"><strong>X500 Drone Assembly Line</strong></div>
   <nav class="header-tools" aria-label="Project pages">
-    <button id="open-simulator" type="button" aria-current="page">Simulator</button>
+    <button id="open-simulator" type="button" aria-current="page">Project</button>
     <button id="open-basis" type="button" aria-controls="engineering-basis">Engineering basis &amp; sources</button>
     <button id="open-about" type="button" aria-haspopup="dialog" aria-controls="about-station">About</button>
   </nav>
 </header>
 <div id="simulator-page">
-<div class="page-title"><h1>Drone Assembly Line Simulator</h1></div>
 <section class="product-tour" id="product-tour" data-expanded="false" aria-labelledby="product-tour-title">
-  <div class="product-tour-heading"><div><h2 id="product-tour-title">X500 V2 drone</h2><p>Click the drone to separate the parts. Drag to rotate.</p></div><div class="product-tour-action"><button class="primary" id="product-toggle" type="button" aria-pressed="false">Expand assembly</button><button id="product-rotation" type="button" aria-pressed="true">Pause rotation</button></div></div>
-  <div class="product-view-tools"><div role="group" aria-label="Product view"><button id="product-iso" type="button" aria-pressed="true">Isometric</button><button id="product-top" type="button" aria-pressed="false">Top</button><button id="product-reset" type="button">Reset view</button></div><label><input id="product-isolate" type="checkbox">Isolate selected part</label><span id="product-stage" hidden></span></div>
-  <div class="product-tour-content"><div id="product-scene"></div><div class="product-tour-side">
-    <label class="product-filter">Components<select id="product-filter"><option value="all">All components</option><option value="structure">Structure and hardware</option><option value="propulsion">Propulsion</option><option value="electronics">Power and electronics</option></select></label>
-    <div id="product-parts" class="product-parts" aria-label="Drone components"></div>
-    <div class="product-tour-selection" aria-live="polite"><h3 id="product-part-name"></h3><p id="product-part-purpose"></p></div>
-  </div></div>
-  <div class="product-tour-controls"><label for="product-explosion">Part separation <output id="product-spread" for="product-explosion">0%</output></label><input id="product-explosion" type="range" min="0" max="100" value="0"><button id="product-assemble" type="button">Assemble</button><button id="product-explode" type="button">Separate fully</button></div>
-  <div class="product-tour-footer"><p id="product-process-context"></p><button class="primary" id="product-to-station" type="button">Show assembly step</button></div>
+  <div class="product-plate">
+    <div class="product-art" id="product-scene">
+      <img id="product-poster" src="/models/x500-assembled.webp" alt="X500 reference drone in assembled configuration" width="900" height="690">
+      <div id="product-callouts" aria-hidden="true"></div>
+    </div>
+    <div class="product-intro">
+      <h1 id="product-tour-title">X500 Drone Assembly Line</h1>
+      <p>I designed a five-station line to assemble an X500 drone from purchased parts and tested how staffing, equipment, and production losses affect output.</p>
+      <button class="primary" id="product-toggle" type="button" aria-controls="product-parts" aria-expanded="false">Explode view</button>
+      <a href="#line-title" id="see-line">See the assembly line</a>
+      <ol id="product-parts" class="product-parts" aria-label="Drone components" hidden></ol>
+    </div>
+  </div>
 </section>
 <main id="simulation-workspace">
   <nav class="workspace-tabs" aria-label="Manufacturing workspace"><button id="workspace-line" type="button" aria-pressed="true">Plan production</button><button id="workspace-cell" type="button" aria-pressed="false">Watch one assembly</button></nav>
