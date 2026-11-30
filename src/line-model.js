@@ -171,7 +171,7 @@ export async function simulateLine(input,{seed=17,capture=true}={}) {
 }
 
 export function lineSnapshot(result,time) {
-  const stations=result.stations.map(stage=>({id:stage.id,queued:0,units:Array.from({length:stage.count},()=>({state:'idle',job:null})),completed:0}));
+  const stations=result.stations.map(stage=>({id:stage.id,queued:0,queue:[],units:Array.from({length:stage.count},()=>({state:'idle',job:null})),completed:0}));
   let good=0,scrap=0,wip=0;
   for(const part of result.parts) {
     if(part.entered>time) continue;
@@ -181,7 +181,10 @@ export function lineSnapshot(result,time) {
     wip++;
     const event=part.trace.findLast(item=>item.time<=time);
     if(!event||event.stage>=stations.length) continue;
-    if(event.unit===null) stations[event.stage].queued++;
+    if(event.unit===null) {
+      stations[event.stage].queued++;
+      stations[event.stage].queue.push(part.id);
+    }
     else stations[event.stage].units[event.unit]={state:event.state,job:part.id};
   }
   return {good,scrap,wip,stations};

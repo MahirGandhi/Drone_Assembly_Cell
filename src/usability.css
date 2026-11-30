@@ -158,3 +158,26 @@ header { background:#f5f3ee; color:#222725; border-bottom:1px solid #d3ccc1; }
 .header-tools button[aria-current=page] { border-bottom-color:#9a452b; border-radius:0; }
 #simulator-page > .product-tour { width:auto; margin:0; }
 :focus-visible { outline-color:#9a452b !important; }
+
+#simulation-workspace { max-width:1440px; margin:auto; padding:clamp(18px,4vw,54px); }
+body[data-workspace=line] #simulation-workspace { grid-template-columns:minmax(0,1fr); }
+body[data-workspace=line] .camera-toolbar,
+body[data-workspace=line] .station-bottom,
+body[data-workspace=line] #cell-timeline,
+body[data-workspace=cell] #station-details { display:none; }
+body[data-workspace=line] .viewport { height:clamp(170px,35vw,430px); }
+#station-details, #cell-timeline { grid-column:1/-1; padding:15px 0; border-bottom:1px solid #d3ccc1; }
+#station-details h3, #cell-timeline h3 { margin:0 0 8px; }
+#station-details p { margin-bottom:8px; }
+body[data-workspace=cell] .shift-controls:not([open]) > :not(summary),
+body[data-workspace=cell] .cell-settings:not([open]) > :not(summary) { display:none; }
+#cell-timeline > div { display:grid; grid-template-columns:128px 1fr; gap:10px; align-items:center; margin-block:8px; font-size:13px; }
+.work-track { position:relative; height:16px; background:#e0dbd1; }
+.work-track span { position:absolute; height:100%; background:#9a452b; }
+#automatic-work .work-track span { background:#516c67; }
+.work-track::after { content:""; position:absolute; height:20px; width:2px; left:var(--progress,0%); top:-2px; background:#222725; }
+#station-details button { color:#222725; background:#f5f3ee; border-color:#a8a49c; }
+@media(max-width:700px) {
+  #simulation-workspace { padding-inline:14px; }
+  body[data-workspace=line] .viewport { height:180px; }
+}

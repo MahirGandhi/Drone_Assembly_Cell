@@ -27,33 +27,33 @@
   </div>
 </section>
 <main id="simulation-workspace">
-  <nav class="workspace-tabs" aria-label="Manufacturing workspace"><button id="workspace-line" type="button" aria-pressed="true">Plan production</button><button id="workspace-cell" type="button" aria-pressed="false">Watch one assembly</button></nav>
+  <nav class="workspace-tabs" aria-label="Manufacturing workspace" hidden><button id="workspace-line" type="button" aria-pressed="true">Assembly line</button><button id="workspace-cell" type="button" aria-pressed="false">Frame assembly</button></nav>
+
   <section class="controls" id="station-controls" aria-label="Station controls">
     <div class="cycle-controls">
       <div class="section-title">
-        <h2>Run the assembly</h2>
+        <h2>Single-cycle demonstration</h2><button id="back-to-line" type="button">Back to assembly line</button>
         <span id="status" role="status" data-state="ready">Ready</span>
         <button id="export">Export run record</button>
       </div>
-      <div class="cycle-fields">
-        <label>Handling<select id="mode"><option value="auto">Robot assisted</option><option value="manual">Operator loaded</option></select></label>
-        <label>Speed<select id="speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="12">12×</option></select></label>
-        <label>Scenario<select id="fault"><option value="">Normal cycle</option></select></label>
-      </div>
-      <div class="actions">
-        <button id="run" class="primary">Start cycle</button>
-        <button id="reset">New run</button>
-        <button id="estop">Emergency stop</button>
-        <button id="ack" disabled>Acknowledge stop</button>
-        <label class="guided-option"><input id="guided" type="checkbox">Confirm operator steps</label>
-        <button id="confirm" hidden>Confirm operator work</button>
-      </div>
+      <div class="actions"><button id="run" class="primary">Start cycle</button><button id="reset">New run</button></div>
+      <details class="cell-settings">
+        <summary>Cell details</summary>
+        <div class="cycle-fields">
+          <label>Fixture loading and unloading<select id="mode"><option value="manual">Operator loads and unloads</option><option value="auto">Robot loads and unloads</option></select></label>
+          <label>Speed<select id="speed"><option value="1">1×</option><option value="4">4×</option><option value="12" selected>12×</option></select></label>
+          <label>Scenario<select id="fault"><option value="">Normal cycle</option></select></label>
+        </div>
+        <div class="actions"><button id="estop">Emergency stop</button><button id="ack" disabled>Acknowledge stop</button>
+        <label class="guided-option"><input id="guided" type="checkbox">Confirm operator steps</label></div>
+      </details>
+      <button id="confirm" hidden>Confirm operator work</button>
       <div id="recovery" hidden>
         <p id="reason"></p>
         <div class="actions"><button id="access">Open gate</button><button id="recover" disabled>Confirm corrective action</button></div>
       </div>
     </div>
-    <section class="shift-controls" aria-labelledby="shift-title">
+    <details class="shift-controls" aria-labelledby="shift-title"><summary>Frame-cell capacity study</summary>
       <h2 id="shift-title">Frame-cell capacity</h2>
       <form id="capacity" novalidate>
         <div class="shift-fields">
@@ -83,7 +83,7 @@
         <label>Shift time<input id="shift-time" type="range" min="0" max="25200" step="1" value="0"></label>
         <output id="shift-clock">0.0 min</output>
       </div>
-    </section>
+    </details>
     <section class="line-study" id="line-study" aria-labelledby="line-title">
       <div class="line-heading"><div><h2 id="line-title">Design the assembly line</h2><p>Set a production target, then check whether the line can meet it.</p></div><span class="evidence-tag">Planning assumptions</span></div>
       <form id="line-form">
@@ -102,7 +102,7 @@
       <p id="line-error" role="alert" hidden></p>
       <p id="line-result-state" class="result-state" role="status"></p>
       <div id="line-results" aria-live="polite"></div>
-      <div class="line-playback" id="line-playback" hidden><p class="playback-label">Replay of this calculated shift <span>120× speed</span></p><button type="button" id="line-play">Play replay</button><label>Time in shift<input id="line-time" type="range" min="0" max="25200" value="0" step="1"></label><output id="line-clock">0.0 min</output><p id="line-live-counts"></p></div>
+      <div class="line-playback" id="line-playback" hidden><p class="playback-label">Shift replay <span>120× speed</span></p><button type="button" id="line-play">Play shift</button><label>Simulated shift time<input id="line-time" type="range" min="0" max="25200" value="0" step="1"></label><output id="line-clock">0.0 min</output><p id="line-live-counts"></p></div>
 
     </section>
 
@@ -135,7 +135,6 @@
       <div class="station-bottom">
         <div id="part-guide" hidden><div><strong id="guide-part"></strong><p id="guide-operation"></p></div><button id="clear-guide" type="button" aria-label="Clear component highlight">×</button></div>
         <div id="shift-layout-details" class="shift-layout-details" hidden><strong id="layout-title"></strong><p id="layout-output"></p><ol id="layout-bays" aria-label="Modeled output by cell"></ol></div>
-        <div id="line-scene-details" class="shift-layout-details" hidden><strong>Assembly line · resource layout</strong><p id="line-scene-counts"></p><p id="line-scene-study">Replay of the calculated shift.</p><div class="state-key"><span>● Working</span><span>● Waiting</span><span>● Stopped or blocked</span><span>● No incoming work</span></div></div>
         <div id="asset-status" class="asset-status" role="status">Loading supply crate…</div>
         <div id="gate" class="gate">Gate closed</div>
         <div class="legend" id="station-legend"><span><i></i> Cell boundary</span><span><i></i> Joint accepted</span><span><i></i> Joint pending</span><span><i></i> Active work</span></div>
@@ -154,7 +153,14 @@
     </div>
     <div class="logs"><h2>Event log</h2><ol id="events"><li>Waiting for cycle start.</li></ol></div>
   </aside>
-  <aside class="panel line-monitor" id="line-monitor" aria-label="Live assembly line monitor"></aside>
+  <section id="station-details" aria-label="Selected station" hidden>
+    <h3 id="station-detail-name"></h3><p id="station-detail-state"></p>
+    <button id="watch-cell" type="button" hidden>Watch one cycle</button>
+  </section>
+  <section id="cell-timeline" aria-label="Modeled work sequence">
+    <h3>Operator and automatic work</h3>
+    <div id="operator-work"></div><div id="automatic-work"></div>
+  </section>
   <section class="capacity-results" aria-labelledby="results-title"><h2 id="results-title">Shift planning results</h2><div id="capacity-result" aria-live="polite"></div></section>
 
   <section class="capacity-results" id="line-analysis" aria-label="Assembly line performance"></section>

@@ -37,13 +37,35 @@ let shiftPlaying=false;
 let shiftTime=0;
 let shiftLast;
 let cameraKey='line';
-let liveCamera='top';
+let liveCamera='focus';
 const resources={operator:'Operator',robot:'Robot',fixture:'Fixture',inspection:'Inspection',authorization:'Operator restart'};
 function reset() {
   cell=new Cell({auto:byId('mode').value==='auto',fault:byId('fault').value,guided:byId('guided').checked});
   lastTick=performance.now();
   rendered=-1;
+  renderCellTimeline();
   refresh();
+}
+function renderCellTimeline() {
+  const duration=cell.cycle.reduce((sum,operation)=>sum+operation.duration,0);
+  for (const [id,label,operator] of [['operator-work','Operator work',true],['automatic-work','Automatic work',false]]) {
+    const row=byId(id);
+    row.innerHTML='<strong>'+label+'</strong><div class="work-track"></div>';
+    const track=row.lastElementChild;
+    let time=0;
+    for(const step of cell.cycle) {
+      if((['operator','authorization'].includes(step.resource))===operator) {
+        const segment=document.createElement('span');
+        segment.title=step.label;
+        segment.style.left=(100*time/duration)+'%';
+        segment.style.width=(100*step.duration/duration)+'%';
+        track.append(segment);
+      }
+      time+=step.duration;
+    }
+    track.setAttribute('aria-label',label+' across '+duration.toFixed(1)+' simulated seconds');
+  }
+  byId('cell-timeline').dataset.duration=duration;
 }
 function refresh() {
   const op=cell.op;
@@ -54,6 +76,8 @@ function refresh() {
   }[cell.status];
   if (byId('status').textContent!==status) byId('status').textContent=status;
   byId('time').textContent=cell.time.toFixed(1)+' s';
+  const duration=Number(byId('cell-timeline').dataset.duration);
+  if(duration>0) byId('cell-timeline').style.setProperty('--progress',Math.min(100,100*cell.time/duration)+'%');
   byId('joints').textContent=cell.accepted.size+' / 16';
   byId('input-kits').textContent=cell.stock.frames;
   byId('good-output').textContent=cell.output;
@@ -147,7 +171,6 @@ function selectCamera(key) {
   }
   const planning=key==='plan';
   byId('shift-layout-details').hidden=!planning;
-  byId('line-scene-details').hidden=!wholeLine;
   byId('station-legend').hidden=planning||wholeLine;
   byId('gate').hidden=planning||wholeLine;
   byId('part-guide').hidden=planning||wholeLine || !byId('guide-part').textContent;
@@ -329,8 +352,17 @@ function frame() {
 }
 requestAnimationFrame(frame);
 
-lineStudy=initLineStudy({onLayout:study=>{view?.setLineLayout(study.input);if(cameraKey==='line')selectCamera('line');},onState:state=>view?.setLineState(state),onFocus:()=>{if(cameraKey!=='line')selectCamera('line');},onStationFocus:index=>view?.focusLineStage(index)});
+lineStudy=initLineStudy({onLayout:study=>{view?.setLineLayout(study.input);if(cameraKey==='line')selectCamera('line');},onState:(state,playing)=>view?.setLineState(state,playing),onFocus:()=>{if(cameraKey!=='line')selectCamera('line');},onStationFocus:()=>{}});
 byId('workspace-cell').onclick=()=>selectCamera(liveCamera);
+byId('back-to-line').onclick=()=>lineStudy.focus();
+byId('watch-cell').onclick=()=>{
+  const mode=lineStudy.selectedLoading();
+  byId('mode').value=mode?'auto':'manual';
+  reset();
+  selectCamera('focus');
+  byId('run').focus();
+};
+byId('see-line').addEventListener('click',()=>lineStudy.focus());
 byId('workspace-line').onclick=()=>lineStudy.focus();
 byId('line-camera').onclick=()=>{lineStudy.focus();view?.setCamera('line');};
 pages=initPages({onLeaveSimulator(){lineStudy.pause();shiftPlaying=false;byId('shift-play').textContent='Play shift';if(['running','waiting'].includes(cell.status)){cell.stop();refresh();}}});

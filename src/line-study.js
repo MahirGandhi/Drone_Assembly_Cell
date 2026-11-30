@@ -3,11 +3,12 @@ import './line-study.css';
 
 const byId=id=>document.getElementById(id);
 const n=value=>Number(value).toFixed(1);
-const names={working:'Working',rework:'Repair and recheck','scrap-handling':'Scrap handling','staff-wait':'Waiting for operator',blocked:'Waiting for transfer',repair:'Equipment repair','repair-wait':'Waiting for technician','planned-stop':'Scheduled pause',idle:'Awaiting input'};
+const names={working:'Working',rework:'Repair and recheck','scrap-handling':'Scrap handling','staff-wait':'Waiting for operator',blocked:'Blocked',repair:'Equipment repair','repair-wait':'Waiting for technician','planned-stop':'Scheduled pause',idle:'Awaiting input'};
 export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) {
   const form=byId('line-form'),initial=defaultLineInputs();
   let study,playing=false,time=0,last=performance.now(),lastUI=0,busy=false,stale=true;
-  const stationNames=['Prepare lower frame','Assemble frame','Install avionics','Configure and bench-check','Final assembly and inspection'];
+  const stationNames=['Lower-frame prep','Frame assembly','Avionics installation','Bench test','Final assembly & inspection'];
+  let selectedStage=null;
   const inputLabels={count:'Parallel workstations',seconds:'Total cycle time in seconds',touch:'Operator work in seconds',defect:'First-pass failures in percent',area:'Footprint per workstation in square metres',cost:'Installed cost per workstation in dollars'};
   const field=(name,label,value,min,max,step='1')=>`<label>${label}<input name="${name}" type="number" value="${value}" min="${min}" max="${max}" step="${step}" required></label>`;
   byId('line-station-fields').innerHTML=initial.stages.map((stage,index)=>`<tr><th scope="row">${stage.name}</th>${[
@@ -29,6 +30,11 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
   const flowButtons=[...flow.querySelectorAll('button')];
   flowButtons.forEach((button,index)=>button.addEventListener('click',()=>{
     flowButtons.forEach(other=>other.setAttribute('aria-pressed',String(other===button)));
+    selectedStage=index;
+    byId('station-details').hidden=false;
+    byId('station-detail-name').textContent=stationNames[index];
+    byId('watch-cell').hidden=index!==1;
+    update();
     onStationFocus(index);
   }));
   for(const [value,label] of [['run','Calculate output'],['search','Suggest a layout']]) form.querySelector(`button[value="${value}"]`).textContent=label;
@@ -41,7 +47,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
     input.stages=input.stages.map((stage,index)=>({...stage,...Object.fromEntries(['count','seconds','touch','defect','area','cost'].map(key=>[key,Number(values.get(`s${index}-${key}`))]))}));
     return input;
   }
-  function pause() {playing=false;byId('line-play').textContent='Play replay';}
+  function pause() {playing=false;byId('line-play').textContent='Play shift';}
   function setAvailability() {
     const disabled=!study||stale||busy;
     for(const id of ['line-play','line-time','line-export']) byId(id).disabled=disabled;
@@ -53,15 +59,13 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
     byId('line-results').dataset.stale=String(Boolean(study));
     byId('line-results').classList.toggle('is-stale',Boolean(study));
     byId('line-study').querySelector('.evidence-tag').textContent='Inputs changed · calculate again';
-    byId('line-scene-study').textContent=study?'Previous calculation: replay paused until recalculated.':'Calculate output to create a shift replay.';
   }
   function update() {
     if(!study) return;
     const snapshot=lineSnapshot(study.nominal,time);
     byId('line-time').value=time;byId('line-clock').textContent=n(time/60)+' min simulated';
     const counts=`${snapshot.good} accepted · ${snapshot.scrap} scrapped · ${snapshot.wip} in process`;
-    byId('line-live-counts').textContent=counts;byId('line-scene-counts').textContent=counts;
-    byId('line-monitor').innerHTML=`<h2>At ${n(time/60)} min in the shift</h2><p>${counts}</p><h3>Workstation state</h3><ol class="line-live-stations">${snapshot.stations.map((stage,index)=>`<li><strong>${stationNames[index]}</strong><span>${stage.units.map((unit,i)=>`Station ${i+1}: ${names[unit.state]??unit.state}${unit.job?' · assembly '+unit.job:''}`).join('<br>')}</span><small>${stage.queued} waiting · ${stage.completed} processed</small></li>`).join('')}</ol>`;
+    byId('line-live-counts').textContent=counts;
     snapshot.stations.forEach((stage,index)=>{
       const button=flowButtons[index],states=[...new Set(stage.units.map(unit=>names[unit.state]??unit.state))];
       button.querySelector('.flow-resources').textContent=`${stage.units.length} workstation${stage.units.length===1?'':'s'}`;
@@ -70,7 +74,12 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
       const state=stage.units.some(unit=>unit.state==='working')?'working':stage.units.find(unit=>unit.state!=='idle')?.state??'idle';
       button.dataset.state=state;
     });
-    onState(snapshot);
+    if(selectedStage!==null) {
+      const station=snapshot.stations[selectedStage];
+      byId('station-detail-state').textContent=station.queued+' waiting. '+station.units.map((unit,index)=>
+        'Workstation '+(index+1)+': '+(names[unit.state]??unit.state)+(unit.job?' (assembly '+unit.job+')':'')).join('. ');
+    }
+    onState(snapshot,playing);
   }
   function display(search,previous) {
     const r=study.nominal,input=study.input,metrics=designMetrics(input),target=input.target,met=r.good>=target;
@@ -90,8 +99,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
     byId('line-results').dataset.stale='false';
     byId('line-results').classList.remove('is-stale');
     byId('line-result-state').dataset.stale='false';
-    byId('line-result-state').textContent='Calculation complete. The forecast covers the full shift; replay starts at 0 min.';
-    byId('line-scene-study').textContent=`Replay of the calculated ${n(input.seconds/60)} min shift · 120× speed.`;
+    byId('line-result-state').textContent='Calculation complete. The forecast covers the full shift; replay clock shows its current position.';
     onLayout(study);update();
   }
   async function calculate(search=false,focus=true) {
@@ -103,7 +111,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
     byId('line-calculating').textContent='Calculating the schedule…';
     try {
       study=await studyLine(input,{search,onProgress:count=>{byId('line-calculating').textContent=`${count} design${count===1?'':'s'} evaluated…`;}});
-      time=0;
+      time=Math.min(focus?0:600,study.input.seconds);
       study.input.stages.forEach((stage,index)=>form.elements.namedItem(`s${index}-count`).value=stage.count);
       form.elements.namedItem('operators').value=study.input.operators;
       display(search,previous);stale=false;
@@ -128,10 +136,10 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
     const url=URL.createObjectURL(new Blob([JSON.stringify(study,null,2)],{type:'application/json'}));
     const link=document.createElement('a');link.href=url;link.download='x500-line-study.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
-  byId('line-play').onclick=()=>{if(!study||stale||busy) return;onFocus();if(time>=study.input.seconds) time=0;playing=!playing;last=performance.now();byId('line-play').textContent=playing?'Pause replay':'Play replay';update();};
+  byId('line-play').onclick=()=>{if(!study||stale||busy) return;onFocus();if(time>=study.input.seconds) time=0;playing=!playing;last=performance.now();byId('line-play').textContent=playing?'Pause shift':'Play shift';update();};
   byId('line-time').oninput=()=>{if(!study||stale||busy) return;pause();time=Number(byId('line-time').value);onFocus();update();};
   document.addEventListener('visibilitychange',()=>{last=performance.now();});
   setAvailability();
-  return {pause,focus(){if(study){onFocus();update();}else calculate(false);},calculate,
+  return {pause,selectedLoading(){return study?.input.auto??false;},focus(){if(study){onFocus();update();}else calculate(false);},calculate,
     tick(now){if(playing&&!stale&&!document.hidden&&study){time=Math.min(study.input.seconds,time+(now-last)/1000*120);if(now-lastUI>=150||time>=study.input.seconds){update();lastUI=now;}if(time>=study.input.seconds) pause();}last=now;}};
 }
