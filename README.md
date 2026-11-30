@@ -1,19 +1,17 @@
-# Drone Assembly Cell
+# X500 Drone Assembly Line
 
-A virtual automated X500-reference drone frame assembly cell, focused on fixturing, robotic handling, controlled fastening, inspection, recovery and production capacity.
+An interactive portfolio study of a five-station assembly line using purchased X500-reference parts. The frame cell illustrates fixture loading, robotic fastening, inspection and recovery. The line model compares staffing, equipment and production losses against a shift target.
 
-The station produces an assembled frame, not a flight-ready drone. Manufacturing evidence and modeled behavior are tracked separately.
-
-- [Sprint plan](docs/sprint-plan.md)
-- [Execution status](docs/progress.md)
+- [Portfolio walkthrough](docs/engineering/experience-design.md)
+- [Vercel deployment history](https://vercel.com/gandhim3-5976s-projects/drone-assembly-cell)
+- [Change log and rollback](CHANGELOG.md)
+- [Line model and KPI definitions](docs/engineering/line-model.md)
 - [Engineering definition](docs/engineering/station-contract.md)
 - [Source register](docs/sources/register.json)
 
-## Execution
+Open the exploded view, then inspect the paused line and watch a frame cycle. In the baseline, three assembly operators and 420 production minutes give 111 modeled good units against a target of 105. Switching to robotic fixture loading gives 117 under the same shift assumptions.
 
-One task at a time. Each major milestone receives relevant checks and a bounded independent agent review. NVIDIA SimReady supplies selected environment assets; product/fixture geometry requires its own evidence.
-
-Implementation is in progress. No physical station, qualified tightening process or validated throughput is claimed.
+Project inputs are editable planning assumptions. The model counts inspected assemblies and does not represent flight qualification or a live factory. NVIDIA SimReady supplies the converted crate. SimScript schedules production events.
 
 ## Run the virtual prototype
 

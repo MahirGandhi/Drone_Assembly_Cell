@@ -228,3 +228,12 @@ body[data-workspace=cell] #line-comparison { display:none; }
 .result-state { color:#454744; }
 #line-comparison .table-scroll { overflow-x:auto; }
 html { scroll-behavior:auto; }
+#simulation-workspace :is(.line-heading p, .line-details summary, .line-details p, .result-state, #line-live-counts, #line-calculating) {
+  color:#454744;
+}
+#simulation-workspace .evidence-tag { background:none; border:0; padding:0; }
+#simulation-workspace .result-state[data-stale=true] { color:#752f1e; background:#f4e5da; border-color:#9a452b; }
+#simulation-workspace input[type=range] { accent-color:#9a452b; }
+#station { border-color:#d3ccc1; border-radius:4px; }
+#scene { background:#eeeae2; }
+#simulation-workspace .cell-settings { margin-top:5px; }

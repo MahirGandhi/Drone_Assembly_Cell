@@ -1,17 +1,10 @@
-# Visitor outcomes
+# Portfolio walkthrough
 
-The entry view keeps the manufacturing cell visible. The introduction gives three routes with distinct outcomes:
+1. Open **Explode view** to see the 18 component groups, their quantities and what each does.
+2. Scroll to **Design the assembly line**. The operator-loaded baseline starts paused at 10 simulated minutes. Frame assembly has two assemblies queued. Lower-frame preparation is blocked because the next station has no space.
+3. Select **Frame assembly**, then **Watch one cycle** to see the fixture, robotic fastening and joint acceptance. The single-cycle view uses its own clock and is illustrative.
+4. Return to the line and select robotic fixture loading. Run the comparison. At 420 minutes and three assembly operators, the line model gives 111 good units with operator loading and 117 with robot loading. Both scenarios meet the 105-unit target.
+5. Return to operator loading, enter a target of 160 and compare. The same five workstations still deliver 111. The bounded search proposes adding one frame workstation, one avionics workstation and one operator for a modeled total of 163. Apply the suggestion to update the replay and download both runs.
+6. Open **Engineering basis & sources** for the proposed checks and their relationship to the product. The operating parameters are assumptions. The source register identifies the Holybro/PX4 references, the converted NVIDIA SimReady crate, the SimScript scheduler and the optional analog timing dataset.
 
-| Element | Intended outcome |
-| --- | --- |
-| Product introduction | Understand the assembly before judging its manufacturing process. |
-| Exploded view | Identify a component, see its function and distinguish incoming, cell and downstream work. |
-| System filter and isolation | Inspect small or obscured components without searching eighteen labels or overlapping geometry. |
-| Follow into assembly | Connect the selected physical part to its work location and operation. |
-| Run controls above the scene | Set a scenario, then watch its consequences without scrolling away from the simulation. |
-| Shift planner | Change required output and compare resource demand and lost production. |
-| Evidence details and exports | Inspect assumptions and reproduce a study. |
-
-The default target is 105 accepted frames in 420 available minutes, a 240-second required takt. The existing 192.6-second automatic-handling cycle is an assumed baseline, not a measured physical minimum. Whole-drone downstream assembly remains a separate extension of the frame-cell route.
-
-Existing Three.js OrbitControls, Raycaster and the established product geometry are reused. No new animation framework, decorative hero model, stock factory image or unrelated template is introduced. Component purpose copy stays separate from manufacturing context.
+The product view uses a fixed exploded pose and exposes all groups on one action. The shift replay derives work locations and counts from recorded simulation states. Visual handoffs add no modeled transport time. The close-up illustrates the frame-cell sequence. Physical clearance, robot motion and fastening limits remain qualification work.

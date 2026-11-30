@@ -12,6 +12,10 @@ export function initProductTour() {
   let expanded = false;
   let view;
 
+  const leaders = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  leaders.setAttribute('viewBox', '0 0 100 100');
+  leaders.setAttribute('preserveAspectRatio', 'none');
+  callouts.append(leaders);
   const markers = components.map((part, index) => {
     const row = document.createElement('li');
     const number = document.createElement('span');
@@ -26,8 +30,10 @@ export function initProductTour() {
     row.append(number, detail);
     list.append(row);
     const marker = number.cloneNode(true);
+    const leader = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    leaders.append(leader);
     callouts.append(marker);
-    return marker;
+    return {marker, leader};
   });
 
   function toggleAssembly() {
@@ -45,9 +51,22 @@ export function initProductTour() {
     view = createProductView(host, () => {}, {
       onExpand: toggleAssembly,
       onPaint(anchors) {
-        anchors.forEach(({x, y}, index) => {
-          markers[index].style.left = x + '%';
-          markers[index].style.top = y + '%';
+        const gap = 2700 / Math.max(1,host.clientHeight);
+        const sides = [[],[]];
+        const order = anchors.map((anchor,index)=>({...anchor,index})).sort((a,b)=>a.x-b.x);
+        order.forEach((point,index)=>sides[index<Math.ceil(order.length/2)?0:1].push(point));
+        sides.forEach((side,index)=>{
+          const x=index===0?7:93;
+          side.sort((a,b)=>a.y-b.y);
+          const rowGap=Math.min(gap, 90 / Math.max(1,side.length-1));
+          const positions=side.map((point,i)=>Math.min(95-(side.length-1-i)*rowGap,Math.max(i?0:5,point.y)));
+          for(let i=1;i<positions.length;i++) positions[i]=Math.max(positions[i],positions[i-1]+rowGap);
+          side.forEach((point,i)=>{
+            const {marker,leader}=markers[point.index];
+            marker.style.left=x+'%';
+            marker.style.top=positions[i]+'%';
+            for(const [key,value] of Object.entries({x1:point.x,y1:point.y,x2:x,y2:positions[i]})) leader.setAttribute(key,value);
+          });
         });
         callouts.toggleAttribute('data-ready', true);
       },

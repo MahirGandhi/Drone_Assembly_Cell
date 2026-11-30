@@ -1,0 +1,34 @@
+# Change log and rollback
+
+This release brings the reviewed assembly simulator branch onto `main` and adds four portfolio changes. Git history records each change separately.
+
+- Previous production branch head: `631003cc92f68c1c509121178fd0ad3fa4dce553`.
+- Reviewed starting point for the four portfolio commits: `24c490d8b6184a75cf14bfb7e1856cb9fc45c1e2`.
+- [GitHub compare, previous production to this release](https://github.com/MahirGandhi/Drone_Assembly_Cell/compare/631003c...main).
+- [Verification notes](docs/reviews/portfolio-release.md).
+
+| Cycle | GitHub commit | Change |
+| --- | --- | --- |
+| 1 | [`6b9eef3`](https://github.com/MahirGandhi/Drone_Assembly_Cell/commit/6b9eef3cfbcbe8da074a589a666c1896b0e15599) | One-tap exploded view, complete parts list and fallback images. |
+| 2 | [`a9815c7`](https://github.com/MahirGandhi/Drone_Assembly_Cell/commit/a9815c790f51d3b2a8b97f25a5cdeee880df1c0b) | Trace-driven line replay, visible queues and frame-cell close-up. |
+| 3 | [`0644100`](https://github.com/MahirGandhi/Drone_Assembly_Cell/commit/06441006cd63f23b1ae701b73491e61e6697d493) | Shift comparison, editable parameters, suggested layouts and export. |
+| 4 | [`Document the engineering basis and verify the portfolio walkthrough`](https://github.com/MahirGandhi/Drone_Assembly_Cell/commits/main/) | Engineering notes, portfolio copy, presentation refinements and this log. |
+
+## Reverse selected changes
+
+Create a rollback branch from an up-to-date `main`. Use `git revert <commit>` to create a new commit that reverses a selected change. Start with newer commits when reversing multiple cycles. Cycles 2–4 share interface elements, so undoing an earlier cycle independently can require conflict resolution or a compatibility fix. Run `npm test` and `npm run build` before merging the rollback branch through GitHub.
+
+## Restore the entire project to its previous production version
+
+Run this in a clean checkout from the repository root. The restore makes a new commit, preserving the release history.
+
+```sh
+git fetch origin main
+git switch -c rollback/previous-production origin/main
+git restore --source=631003cc92f68c1c509121178fd0ad3fa4dce553 --staged --worktree -- .
+git diff --cached --stat
+git commit -m "Restore X500 project to the previous production version"
+git diff --exit-code 631003cc92f68c1c509121178fd0ad3fa4dce553 HEAD
+```
+
+Push the rollback branch and merge it into `main` through GitHub. To restore the reviewed simulator immediately before the four portfolio changes, use `24c490d8b6184a75cf14bfb7e1856cb9fc45c1e2` as the restore source instead. A Vercel rollback changes the served deployment. The Git restore also changes the source that future builds use.

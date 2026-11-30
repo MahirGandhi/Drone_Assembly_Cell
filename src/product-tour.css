@@ -50,3 +50,5 @@
   .product-art { height:clamp(260px,85vw,500px); }
   #product-callouts .part-number { width:17px; height:17px; font-size:9px; }
 }
+#product-callouts svg { width:100%; height:100%; }
+#product-callouts line { stroke:#834e3b; stroke-width:1; vector-effect:non-scaling-stroke; opacity:.6; }
