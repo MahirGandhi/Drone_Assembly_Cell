@@ -22,3 +22,10 @@
 - Applying the suggested layout for a 160-unit target drew two frame and two avionics workstations on the same floor. The revised replay ended with 163 accepted and 15 in process.
 - Scoped review caught two interactions between replay and input edits: transfers continued after an edit stopped the clock, and pausing could overwrite a requested seek. Both were corrected. The seek was checked in the browser.
 - All 23 tests, the checked production build, and the Git whitespace check passed. Hardware WebGL motion has not been visually verified. Transfer paths and workcell movement are illustrative and remain unqualified for physical use.
+
+## Gate and robot motion correction
+
+- The gate motion regression test samples entry and both exit starting points. It verifies the gate is fully open while the operator crosses the opening.
+- The browser preview showed the entry status, readable legend text and no duplicate status bar. The rendered pose changed between screwdriver acquisition and joint approach. The pause held the cell clock and a complete run accepted 16 joints and produced one good frame.
+- The line view now reuses the frame workcell arm animation during captured automatic-work intervals. The frame workcell still parks the robot during operator access. The motion illustrates the modeled operations and has not been checked against physical robot geometry or clearances.
+- All 24 tests and the checked production build passed. Browser verification used SVG, so WebGL smoothness on the user's hardware remains unverified.

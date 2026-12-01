@@ -39,7 +39,6 @@ let shiftLast;
 let cameraKey='iso';
 let liveCamera='iso';
 let guidedCamera=false;
-const resources={operator:'Operator',robot:'Robot',fixture:'Fixture',inspection:'Inspection',authorization:'Operator restart'};
 function reset() {
   cell=new Cell({auto:byId('mode').value==='auto',fault:byId('fault').value,guided:byId('guided').checked});
   lastTick=performance.now();
@@ -93,13 +92,6 @@ function refresh() {
   byId('reason').textContent=cell.held?.reason??'Close the gate before restarting.';
   byId('access').textContent=cell.accessOpen?'Close gate':'Open gate';
   byId('recover').disabled=!cell.accessOpen||cell.status!=='held';
-  byId('gate').dataset.state=cell.stopLatched?'emergency':cell.status;
-  byId('gate').textContent=cell.stopLatched?'Emergency stop latched · Acknowledge stop to enable restart':
-    cell.status==='waiting'?'Select Confirm in Cell controls to begin: '+op.label+(cell.accessOpen?' · operator access open':''):
-    cell.status==='held'?'Cycle held · '+cell.held.reason:
-    cell.status==='paused'?'Paused · '+operation+' · '+cell.elapsed.toFixed(1)+' s into step'+(cell.accessOpen?' · access open':''):
-    cell.status==='running'?resources[op.resource]+' · '+operation+' · '+cell.elapsed.toFixed(1)+' / '+op.duration+' s'+(cell.accessOpen?' · automatic motion inhibited':''):
-    cell.status==='complete'?'Frame at output · 16 joints accepted':'Gate closed';
   byId('run').textContent=['running','waiting'].includes(cell.status)?'Pause cycle':
     cell.status==='paused'?'Resume cycle':'Start cycle';
   byId('ack').disabled=!cell.stopLatched||cell.accessOpen;
@@ -176,7 +168,6 @@ function selectCamera(key) {
   const planning=key==='plan';
   byId('shift-layout-details').hidden=!planning;
   byId('station-legend').hidden=planning||wholeLine;
-  byId('gate').hidden=planning||wholeLine;
   byId('part-guide').hidden=planning||wholeLine || !byId('guide-part').textContent;
 }
 for (const key of ['top','iso','focus']) byId(key).onclick=()=>{guidedCamera=false;selectCamera(key);};
@@ -339,9 +330,11 @@ function updateSceneReadout() {
   const step=cell.op;
   byId('scene-step').textContent=cell.status==='complete'?'Frame transferred to output':
     cell.status==='ready'?'Ready for frame assembly':step?.label??'Cycle complete';
-  byId('scene-feedback').textContent=step?.joint!==undefined
-    ? 'Joint '+String(step.joint+1).padStart(2,'0')+' · '+cell.accepted.size+' of 16 accepted'+(cell.held?' · '+cell.held.reason:'')
-    : cell.accessOpen?'Gate open · automatic work inhibited':cell.held?.reason??'';
+  const joint=step?.joint!==undefined ? 'Joint '+String(step.joint+1).padStart(2,'0')+' · '+cell.accepted.size+' of 16 accepted' : '';
+  const status=cell.stopLatched?'Emergency stop latched':cell.held?.reason ??
+    (cell.status==='paused'?'Paused':cell.status==='waiting'?'Awaiting confirmation':
+      cell.accessOpen?'Operator access · robot parked':step?.key==='enter'&&cell.inFlight?'Operator entering · robot parked':'');
+  byId('scene-feedback').textContent=[joint,status].filter(Boolean).join(' · ');
 }
 function frame() {
   const now=performance.now();
@@ -372,7 +365,7 @@ requestAnimationFrame(frame);
 
 lineStudy=initLineStudy({
   onLayout:study=>view?.setLineLayout(study.input),
-  onState:(state,playing)=>view?.setLineState(state,playing),
+  onState:(state,playing,rate)=>view?.setLineState(state,playing,rate),
   onFocus:()=>{if(cameraKey!=='line')selectCamera('line');},
   onStationFocus:index=>view?.focusLineStage(index),
 });

@@ -125,7 +125,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
       byId('station-detail-state').textContent=station.queued+' waiting. '+station.units.map((unit,index)=>
         'Workstation '+(index+1)+': '+(names[unit.state]??unit.state)+(unit.job?' (assembly '+unit.job+')':'')).join('. ');
     }
-    onState(snapshot,playing);
+    onState(snapshot,playing,Number(byId('line-speed').value));
   }
   function display() {
     const r=study.nominal,input=study.input,metrics=designMetrics(input),target=input.target;

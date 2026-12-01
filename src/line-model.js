@@ -33,6 +33,7 @@ export function validateLine(input) {
 
 function framePhases(input,stage) {
   const raw=makeCycle(input.auto), visits=[];
+  let routeTime=0;
   for(let i=0;i<raw.length;i++) {
     let step=raw[i];
     if(step.key==='enter') {
@@ -41,12 +42,13 @@ function framePhases(input,stage) {
       step={resource:'operator',duration:seconds};
     }
     const resource=step.resource==='operator'?'operator':'machine';
-    if(visits.at(-1)?.resource===resource) visits.at(-1).seconds+=step.duration;
-    else visits.push({resource,seconds:step.duration});
+    if(visits.at(-1)?.resource===resource) visits.at(-1).routeSeconds+=step.duration;
+    else visits.push({resource,routeStart:routeTime,routeSeconds:step.duration});
+    routeTime+=step.duration;
   }
-  const manual=visits.filter(p=>p.resource==='operator').reduce((n,p)=>n+p.seconds,0);
-  const machine=visits.filter(p=>p.resource==='machine').reduce((n,p)=>n+p.seconds,0);
-  return visits.map(p=>({...p,seconds:p.seconds*(p.resource==='operator'?stage.touch/manual:(stage.seconds-stage.touch)/machine)}));
+  const manual=visits.filter(p=>p.resource==='operator').reduce((n,p)=>n+p.routeSeconds,0);
+  const machine=visits.filter(p=>p.resource==='machine').reduce((n,p)=>n+p.routeSeconds,0);
+  return visits.map(p=>({...p,seconds:p.routeSeconds*(p.resource==='operator'?stage.touch/manual:(stage.seconds-stage.touch)/machine)}));
 }
 
 export async function simulateLine(input,{seed=17,capture=true}={}) {
@@ -83,7 +85,7 @@ export async function simulateLine(input,{seed=17,capture=true}={}) {
   }
   class Product extends Entity {
     constructor(id) {super();this.part={id,entered:null,accepted:null,scrapped:null,trace:[],failed:false};parts.push(this.part);}
-    async work(index,unit,duration,resource,kind='working') {
+    async work(index,unit,duration,resource,kind='working',phase) {
       const p=this.part,station=stations[index],machine=station.units[unit];
       let left=duration;
       while(left>EPS) {
@@ -106,7 +108,11 @@ export async function simulateLine(input,{seed=17,capture=true}={}) {
         }
         let slice=Math.min(left,machine.remaining);
         if(input.stopSeconds>0&&sim.timeNow<input.stopAt) slice=Math.min(slice,input.stopAt-sim.timeNow);
-        trace(p,index,unit,kind,capture?{resource,ends:sim.timeNow+slice}:undefined);
+        const frame=phase?.routeSeconds===undefined?undefined:{
+          start:phase.routeStart+phase.routeSeconds*(duration-left)/duration,
+          rate:phase.routeSeconds/duration,
+        };
+        trace(p,index,unit,kind,capture?{resource,ends:sim.timeNow+slice,frame}:undefined);
         interval(p,index,unit,sim.timeNow,sim.timeNow+slice,kind,resource);
         await this.delay(slice);
         if(resource==='operator') this.leaveQueue(staff);
@@ -128,7 +134,7 @@ export async function simulateLine(input,{seed=17,capture=true}={}) {
           if(phase.seconds<=EPS) continue;
           let factor=1+(draw()*2-1)*input.variation;
           if(input.timingProfile==='public-manual'&&phase.resource==='operator') factor=publicData.manualMultipliers[Math.floor(draw()*publicData.manualMultipliers.length)];
-          await this.work(index,unit,phase.seconds*factor,phase.resource);
+          await this.work(index,unit,phase.seconds*factor,phase.resource,'working',phase);
         }
         if(draw()<spec.defect/100) {
           if(!p.failed) {p.failed=true;firstFailed++;}
@@ -196,7 +202,8 @@ export function lineSnapshot(result,time) {
     }
     else {
       const progress=event.ends>event.time?Math.min(1,(time-event.time)/(event.ends-event.time)):0;
-      stations[event.stage].units[event.unit]={state:event.state,job:part.id,resource:event.resource,progress};
+      stations[event.stage].units[event.unit]={state:event.state,job:part.id,resource:event.resource,progress,
+        frame:event.frame&&{time:event.frame.start+(time-event.time)*event.frame.rate,rate:event.frame.rate,remaining:event.ends-time}};
     }
   }
   return {good,scrap,wip,stations,output,discarded,time};

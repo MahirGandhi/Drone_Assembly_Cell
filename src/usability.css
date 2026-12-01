@@ -113,7 +113,7 @@ body[data-workspace=line] .engineering-status { display:block; }
   max-width: calc(100% - 20px);
 }
 
-.station-bottom .legend, .station-bottom .gate {
+.station-bottom .legend {
   position: static;
 }
 
