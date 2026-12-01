@@ -77,8 +77,10 @@ export function createView(host,onAssetStatus=()=>{}) {
   const lineMarkers=[];
   const lineJobs=new T.Group();
   const jobMeshes=new Map();
-  const jobGeometry=new T.BoxGeometry(.46,.13,.34);
-  const jobMaterial=mat(0x974b32);
+  const jobModels=[];
+  const aisle=mat(0xc6c1b7);
+  const carrier=mat(0x526e77);
+  const carrierEdge=mat(0x344b54);
   lineJobs.visible=false;
   scene.add(lineJobs);
   let lineInput=null;
@@ -373,7 +375,7 @@ export function createView(host,onAssetStatus=()=>{}) {
     controls.target.set(next==='focus'?fx:0,next==='focus'?fy:0,next==='focus'?fz:.12);
     if (wholeLine) {
       lineFocusedStage=null;
-      camera.position.set(0,30,19);fitLine();
+      camera.position.set(7,32,23);fitLine();
     } else if (planning) {
       camera.position.set(0,24,.001);
       fitPlan();
@@ -405,30 +407,61 @@ export function createView(host,onAssetStatus=()=>{}) {
     lineInput=input;lineFocusedStage=null;
     const maxCount=Math.max(...input.stages.map(stage=>stage.count));
     const halfRows=(maxCount-1)*3;
-    lineExtent={width:35,height:(maxCount-1)*6+10.5};
+    lineExtent={width:35,height:Math.max((maxCount-1)*6+10.5,input.buffer*.57+5)};
     lineLayout.traverse(object=>{if(object.name==='floor-label'&&object.material?.map){object.material.map.dispose();object.material.dispose();}});
     lineLayout.clear();lineMarkers.length=0;
     lineJobs.clear();jobMeshes.clear();
     lineInput.stages.forEach((stage,index)=>{
       const x=(index-2)*7, markers=[];
-      box(lineLayout,x-2.15,.02,0,1.15,.04,Math.max(2,stage.count*2),mat(0xc9c3b6),false);
+      const waitingX=x-(stage.id==='frame'?3.9:2.2);
+      const queuePitch=.57;
+      const queueLength=Math.max(1.2,input.buffer*queuePitch+.16);
+      if(input.buffer>0) {
+        box(lineLayout,waitingX,.67,0,1.04,.08,queueLength,carrierEdge);
+        for(const side of [-1,1]) {
+          box(lineLayout,waitingX+side*.52,.76,0,.035,.12,queueLength,steel);
+          for(const z of [-queueLength/2+.12,queueLength/2-.12]) box(lineLayout,waitingX+side*.42,.33,z,.06,.66,.06,dark);
+        }
+      }
       if(index<lineInput.stages.length-1) {
-        box(lineLayout,x+3.0,.02,0,1.48,.04,.08,mat(0x76796c),false);
-        const arrow=box(lineLayout,x+3.75,.03,0,.22,.06,.22,mat(0x76796c),false);
-        arrow.rotation.y=Math.PI/4;
+        // This floor marking indicates process order. The replay models no conveyor.
+        box(lineLayout,x+3.5,.017,2.75,3.2,.015,.055,aisle,false);
       }
       for(let unit=0;unit<stage.count;unit++) {
         const z=(unit-(stage.count-1)/2)*6;
-        box(lineLayout,x,.025,z,3.2,.05,3.7,mat(0xc6bfb2),false);
-        box(lineLayout,x,.85,z,1.8,.08,1.15,table);
-        for(const dx of [-.75,.75]) for(const dz of [-.43,.43]) box(lineLayout,x+dx,.42,z+dz,.07,.84,.07,steel);
-        if(stage.id==='test') {box(lineLayout,x,.99,z-.32,.65,.2,.3,blue);box(lineLayout,x,1.32,z-.4,.5,.37,.05,dark);}
-        if(stage.id==='prepare') for(const dx of [-.55,.55]) box(lineLayout,x+dx,.97,z+.15,.3,.15,.4,blue);
-        if(stage.id==='frame') {box(lineLayout,x,.96,z,1.1,.12,.62,steel);box(lineLayout,x+.7,1.25,z-.6,.32,.8,.36,yellow);}
-        const indicator=cyl(lineLayout,x+.85,1.05,z,.13,.09,green.clone(),12);
-        markers.push({indicator,x,z});
+        if(stage.id==='frame' && snapshot) {
+          const frameCell=snapshot.clone();
+          frameCell.position.set(x,0,z);
+          frameCell.children.forEach(object=>{
+            if(object.userData.lineWorkpiece) object.visible=false;
+          });
+          lineLayout.add(frameCell);
+        } else {
+          box(lineLayout,x,.025,z,3.2,.05,3.7,aisle,false);
+          box(lineLayout,x,.85,z,1.8,.08,1.15,table);
+          for(const dx of [-.75,.75]) for(const dz of [-.43,.43]) box(lineLayout,x+dx,.42,z+dz,.07,.84,.07,steel);
+          if(stage.id==='test') {
+            box(lineLayout,x-.54,.99,z-.32,.54,.20,.32,blue);
+            box(lineLayout,x-.54,1.26,z-.38,.52,.34,.08,dark);
+            box(lineLayout,x-.54,1.26,z-.334,.44,.26,.012,carrier);
+          }
+          if(stage.id==='prepare') for(const dx of [-.6,.6]) box(lineLayout,x+dx,.96,z-.30,.35,.13,.34,blue);
+          if(stage.id==='avionics') {
+            box(lineLayout,x,.904,z,.95,.025,.69,carrier);
+            box(lineLayout,x+.66,.97,z-.31,.29,.15,.27,blue);
+            box(lineLayout,x-.67,.92,z-.30,.18,.04,.34,dark);
+          }
+          if(stage.id==='finish') {
+            box(lineLayout,x,.914,z,.89,.04,.62,carrier);
+            box(lineLayout,x+.62,.97,z-.33,.31,.15,.28,blue);
+          }
+        }
+        const indicator=cyl(lineLayout,x+(stage.id==='frame'?2.8:.85),stage.id==='frame'?1.58:1.02,z,.11,.07,mat(0x79807d),12);
+        const frameFixture=stage.id==='frame';
+        const support=stage.id==='finish'?.934:stage.id==='avionics'?.917:.89;
+        markers.push({indicator,x:frameFixture?x+fx:x,y:frameFixture?fy:support,z:frameFixture?z+fz:z,frameFixture});
       }
-      lineMarkers.push(markers);
+      lineMarkers.push({markers,waitingX,queuePitch});
     });
     if(cameraMode==='line') {fitLine();camera.updateProjectionMatrix();}
     needsRender=true;
@@ -436,28 +469,38 @@ export function createView(host,onAssetStatus=()=>{}) {
 
   function setLineState(snapshot, playing=false) {
     const visible=new Set();
-    function placeJob(id,x,y,z) {
+    function placeJob(id,stage,x,support,z,queued=false,frameFixture=false) {
+      const scale=queued?.92:1.12;
+      const y=frameFixture?support:support+jobModels[stage].userData.supportOffset*scale;
       visible.add(id);
       let job=jobMeshes.get(id);
       if(!job) {
-        job=new T.Mesh(jobGeometry,jobMaterial);
+        job=new T.Group();
         job.userData.target=V(x,y,z);
         job.position.copy(job.userData.target);
+        for(const model of jobModels) job.add(model.clone());
         lineJobs.add(job);
         jobMeshes.set(id,job);
       }
+      job.children.forEach((model,index)=>{model.visible=index===stage;});
+      job.scale.setScalar(scale);
       job.userData.target.set(x,y,z);
       if(!playing || !webgl || matchMedia('(prefers-reduced-motion: reduce)').matches) job.position.copy(job.userData.target);
     }
     snapshot.stations.forEach((stage,index)=>{
-      stage.queue.forEach((id,i)=>placeJob(id,(index-2)*7-2.15,.14,(i-(stage.queue.length-1)/2)*.38));
+      const layout=lineMarkers[index];
+      if(!layout) return;
+      stage.queue.forEach((id,i)=>placeJob(id,index,layout.waitingX,.71,(i-(stage.queue.length-1)/2)*layout.queuePitch,true));
       stage.units.forEach((unit,i)=>{
-        const marker=lineMarkers[index]?.[i];
+        const marker=layout.markers[i];
         if(!marker) return;
         const fault=['repair','repair-wait','blocked','scrap-handling'].includes(unit.state);
         const wait=['staff-wait','planned-stop','rework'].includes(unit.state);
         marker.indicator.material.color.setHex(fault?0xa23931:wait?0xa77224:unit.state==='idle'?0x79807d:0x397755);
-        if(unit.job!==null) placeJob(unit.job,marker.x,1.02,marker.z);
+        if(unit.job!==null) {
+          const stageAtFixture=unit.state==='blocked'?index+1:index;
+          placeJob(unit.job,stageAtFixture,marker.x,marker.y,marker.z,false,marker.frameFixture);
+        }
       });
     });
     for(const [id,job] of jobMeshes) if(!visible.has(id)) {
@@ -691,10 +734,35 @@ export function createView(host,onAssetStatus=()=>{}) {
     tool.position.copy(tip).add(V(0,-.035,0));bit.visible=cell.driver;jaw1.visible=jaw2.visible=!cell.driver;
     heldScrew.visible=cell.screw!==null;
     if (!snapshot) {
+      // Reuse the existing frame meshes for recognizable workpieces at line scale.
+      for(let stage=0;stage<=5;stage++) {
+        const model=new T.Group();
+        for(const key of parts) {
+          if(key!=='base' && stage<2) continue;
+          const mesh=objects[key].clone();
+          mesh.visible=true;
+          mesh.position.copy(placement[key]).sub(V(fx,fy,fz));
+          if(key.startsWith('arm')) mesh.rotation.y=-angles[Number(key.at(-1))];
+          model.add(mesh);
+        }
+        if(stage>=3) box(model,0,.094,0,.052,.026,.042,blue);
+        if(stage===5) {
+          for(const angle of angles) {
+            const prop=box(model,Math.cos(angle)*.25,.091,Math.sin(angle)*.25,.13,.008,.022,steel);
+            prop.rotation.y=-angle+.3;
+          }
+        }
+        model.userData.supportOffset=-new T.Box3().setFromObject(model).min.y;
+        jobModels.push(model);
+      }
       snapshot=new T.Group();
       for (const object of station.children) {
         if (object!==workRing && object!==accessGuide && object.name!=='station-operator' && object.name!=='floor-label' && !guides.includes(object)) {
-          snapshot.add(object.clone());
+          const copy=object.clone();
+          // Captured static cell geometry is reused in the line overview. Unit
+          // geometry is drawn separately at the location given by the shift trace.
+          if(Object.values(objects).includes(object)) copy.userData.lineWorkpiece=true;
+          snapshot.add(copy);
         }
       }
     }

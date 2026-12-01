@@ -14,6 +14,12 @@ This release brings the reviewed assembly simulator branch onto `main` and adds 
 | 3 | [`0644100`](https://github.com/MahirGandhi/Drone_Assembly_Cell/commit/06441006cd63f23b1ae701b73491e61e6697d493) | Shift comparison, editable parameters, suggested layouts and export. |
 | 4 | [`Document the engineering basis and verify the portfolio walkthrough`](https://github.com/MahirGandhi/Drone_Assembly_Cell/commits/main/) | Engineering notes, portfolio copy, presentation refinements and this log. |
 
+## Isometric workcell follow-up
+
+Restored the full guarded frame cell as the default manufacturing view. The line replay shows stage-specific workpieces at benches and waiting racks, and the planner uses a light surface with dark labels.
+
+To undo this follow-up on its own, revert the commit titled **Restore the isometric workcell and clarify the line planner**.
+
 ## Reverse selected changes
 
 Create a rollback branch from an up-to-date `main`. Use `git revert <commit>` to create a new commit that reverses a selected change. Start with newer commits when reversing multiple cycles. Cycles 2–4 share interface elements, so undoing an earlier cycle independently can require conflict resolution or a compatibility fix. Run `npm test` and `npm run build` before merging the rollback branch through GitHub.

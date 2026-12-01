@@ -237,3 +237,47 @@ html { scroll-behavior:auto; }
 #station { border-color:#d3ccc1; border-radius:4px; }
 #scene { background:#eeeae2; }
 #simulation-workspace .cell-settings { margin-top:5px; }
+
+/* Explicit foreground and background pairs for both manufacturing views. */
+#simulation-workspace { gap:16px; }
+.workspace-tabs { display:flex; gap:8px; }
+.workspace-tabs button, #station .camera-toolbar button {
+  color:#222725; background:#fbfaf7; border:1px solid #bdb6a8;
+}
+.workspace-tabs button[aria-pressed=true], #station .camera-toolbar button[aria-pressed=true] {
+  color:#fff; background:#803820; border-color:#803820;
+}
+#simulation-workspace #station-controls {
+  background:#f5f3ee; color:#222725; border:0; border-radius:0;
+}
+#simulation-workspace #line-study {
+  background:#fffdf9; color:#222725; border:1px solid #d3ccc1;
+  border-radius:6px; padding:clamp(14px,2vw,24px);
+}
+#simulation-workspace #line-study :is(label,summary,caption,small,p,output) { color:#373b38; }
+#simulation-workspace #line-study #line-error {
+  color:#66261a; background:#f4e5da;
+}
+#simulation-workspace #line-study input { border-color:#8d8478; }
+#simulation-workspace :is(.cycle-controls,.shift-controls) { padding-inline:0; }
+#simulation-workspace .shift-controls {
+  color:#373b38; border:0; padding-inline:14px;
+}
+#simulation-workspace .controls .cycle-playback { gap:10px; align-items:end; }
+.cycle-playback label { display:flex; align-items:center; gap:6px; }
+.cycle-playback select { width:auto; }
+.cell-settings summary, .shift-controls summary { cursor:pointer; }
+#simulation-workspace #recovery p { color:#752f1e; }
+#simulation-workspace .supply-controls :is(summary,p,label) { color:#373b38; }
+#camera-label { color:#222725; }
+#station .camera-toolbar small { color:#454744; letter-spacing:0; }
+#station .camera-toolbar { background:#fbfaf7; border-color:#d3ccc1; }
+body[data-workspace=cell] #station .viewport { height:clamp(360px,49vw,610px); }
+body[data-workspace=line] #station .viewport { height:clamp(220px,34vw,450px); }
+.cell-monitor { color:#f5f3ee; }
+@media(max-width:760px) {
+  #simulation-workspace .shift-controls { padding-inline:0; }
+  .workspace-tabs button { flex:1; }
+  body[data-workspace=cell] #station .viewport { height:clamp(320px,75vw,430px); }
+  body[data-workspace=line] #station .viewport { height:180px; }
+}

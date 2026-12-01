@@ -7,3 +7,9 @@
 - Final browser checks covered the 18 callouts and engineering evidence rows, About, the comparison download event, and the parts reveal and recalculation in a 390 px iframe (375 px content width after the scrollbar). This was a browser width check. Physical touch input, GPU rendering, and forced renderer failure were not tested in the cloud browser.
 - All 23 automated tests, the checked production build, and the Git whitespace check passed. The build reports a bundle-size advisory.
 - Exploded-view callouts now use the settled pose. Repeated keyboard expand and collapse checks produced identical positions and cleared the overlay on collapse in the SVG preview. Code review covered interruption, resize and reduced motion. Hardware WebGL was not available in the preview.
+
+## Isometric workcell follow-up
+
+- [Open Industry Project](https://www.openindustryproject.org/) informed the line overview. [Onur Rauf Bingol’s Omniverse workcell](https://onurraufbingol.com/projects/omniverse/) informed the close-up. The site reuses its existing cell model and has no new assets or dependencies.
+- The desktop SVG preview opened on the guarded isometric cell. Start advanced the cycle to 18.0 simulated seconds and pause held it there. Switching to the line showed dark labels on an off-white planner.
+- A read-only review flagged workpieces intersecting benches and queue racks, and pale fault instructions on the light controls. Both were corrected. The SVG preview shows the process states, and hardware WebGL interpolation remains unverified.

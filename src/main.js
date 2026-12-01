@@ -36,8 +36,8 @@ let activeStudy;
 let shiftPlaying=false;
 let shiftTime=0;
 let shiftLast;
-let cameraKey='line';
-let liveCamera='focus';
+let cameraKey='iso';
+let liveCamera='iso';
 const resources={operator:'Operator',robot:'Robot',fixture:'Fixture',inspection:'Inspection',authorization:'Operator restart'};
 function reset() {
   cell=new Cell({auto:byId('mode').value==='auto',fault:byId('fault').value,guided:byId('guided').checked});
@@ -317,6 +317,7 @@ byId('shift-time').oninput=()=>{
   updateShiftPlayback();
 };
 reset();
+selectCamera('iso');
 view?.animate(cell);
 
 function advance(now) {
@@ -354,15 +355,14 @@ requestAnimationFrame(frame);
 
 lineStudy=initLineStudy({onLayout:study=>{view?.setLineLayout(study.input);if(cameraKey==='line')selectCamera('line');},onState:(state,playing)=>view?.setLineState(state,playing),onFocus:()=>{if(cameraKey!=='line')selectCamera('line');},onStationFocus:()=>{}});
 byId('workspace-cell').onclick=()=>selectCamera(liveCamera);
-byId('back-to-line').onclick=()=>lineStudy.focus();
 byId('watch-cell').onclick=()=>{
   const mode=lineStudy.selectedLoading();
   byId('mode').value=mode?'auto':'manual';
   reset();
-  selectCamera('focus');
+  selectCamera('iso');
   byId('run').focus();
 };
-byId('see-line').addEventListener('click',()=>lineStudy.focus());
+byId('see-line').addEventListener('click',()=>selectCamera('iso'));
 byId('workspace-line').onclick=()=>lineStudy.focus();
 byId('line-camera').onclick=()=>{lineStudy.focus();view?.setCamera('line');};
 pages=initPages({onLeaveSimulator(){lineStudy.pause();shiftPlaying=false;byId('shift-play').textContent='Play shift';if(['running','waiting'].includes(cell.status)){cell.stop();refresh();}}});

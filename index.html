@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Explore the X500 drone, follow frame assembly and compare manufacturing capacity, staffing and production losses."><title>X500 Drone Assembly Line</title></head>
-<body data-workspace="line" data-page="simulator">
+<body data-workspace="cell" data-page="simulator">
 <header>
   <div class="brand"><strong>X500 Drone Assembly Line</strong></div>
   <nav class="header-tools" aria-label="Project pages">
@@ -21,27 +21,27 @@
       <h1 id="product-tour-title">X500 Drone Assembly Line</h1>
       <p>I designed a five-station line to assemble an X500 drone from purchased parts and tested how staffing, equipment, and production losses affect output.</p>
       <button class="primary" id="product-toggle" type="button" aria-controls="product-parts" aria-expanded="false">Explode view</button>
-      <a href="#line-title" id="see-line">See the assembly line</a>
+      <a href="#simulation-workspace" id="see-line">See the assembly cell</a>
       <ol id="product-parts" class="product-parts" aria-label="Drone components" hidden></ol>
     </div>
   </div>
 </section>
 <main id="simulation-workspace">
-  <nav class="workspace-tabs" aria-label="Manufacturing workspace" hidden><button id="workspace-line" type="button" aria-pressed="true">Assembly line</button><button id="workspace-cell" type="button" aria-pressed="false">Frame assembly</button></nav>
+  <nav class="workspace-tabs" aria-label="Manufacturing workspace"><button id="workspace-cell" type="button" aria-pressed="true">Frame assembly cell</button><button id="workspace-line" type="button" aria-pressed="false">Design the assembly line</button></nav>
 
   <section class="controls" id="station-controls" aria-label="Station controls">
     <div class="cycle-controls">
       <div class="section-title">
-        <h2>Single-cycle demonstration</h2><button id="back-to-line" type="button">Back to assembly line</button>
+        <h2>Frame assembly cycle</h2>
         <span id="status" role="status" data-state="ready">Ready</span>
         <button id="export">Export run record</button>
       </div>
-      <div class="actions"><button id="run" class="primary">Start cycle</button><button id="reset">New run</button></div>
+      <div class="actions cycle-playback"><button id="run" class="primary">Start cycle</button><button id="reset">New run</button>
+        <label>Playback speed<select id="speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="12">12×</option></select></label></div>
       <details class="cell-settings">
         <summary>Cell details</summary>
         <div class="cycle-fields">
           <label>Fixture loading and unloading<select id="mode"><option value="manual">Operator loads and unloads</option><option value="auto">Robot loads and unloads</option></select></label>
-          <label>Speed<select id="speed"><option value="1">1×</option><option value="4">4×</option><option value="12" selected>12×</option></select></label>
           <label>Scenario<select id="fault"><option value="">Normal cycle</option></select></label>
         </div>
         <div class="actions"><button id="estop">Emergency stop</button><button id="ack" disabled>Acknowledge stop</button>
@@ -122,10 +122,10 @@
 
   <section class="view" id="station" aria-label="3D assembly cell" tabindex="-1">
     <div class="camera-toolbar" role="group" aria-label="Camera views">
-      <div class="camera-name"><small>CAMERA</small><strong id="camera-label">Overhead</strong></div>
+      <div class="camera-name"><small>CAMERA</small><strong id="camera-label">Isometric</strong></div>
       <div class="view-buttons">
-        <button data-camera-scope="cell" id="top" aria-pressed="true">Top</button>
-        <button data-camera-scope="cell" id="iso" aria-pressed="false">Isometric</button>
+        <button data-camera-scope="cell" id="top" aria-pressed="false">Top</button>
+        <button data-camera-scope="cell" id="iso" aria-pressed="true">Isometric</button>
         <button data-camera-scope="cell" id="focus" aria-pressed="false">Fixture</button>
         <button data-camera-scope="cell" id="plan" aria-pressed="false">Shift layout</button>
         <button id="line-camera" aria-pressed="true">Reset line view</button>
@@ -228,7 +228,7 @@
   <p>The frame cell uses a robot for repetitive fastening and records a result for each joint. In the baseline an operator loads and unloads the fixture. I used the line model to ask whether moving those tasks to the robot would also improve output.</p>
   <p>With three operators and 420 minutes, the model produces 111 good assemblies with operator loading and 117 with robot loading. Both meet the target of 105. The difference shows how much of the cell improvement reaches the whole line under these assumptions.</p>
   <h3>Try the model</h3>
-  <p>Open the exploded view, then replay the shift. Select Frame assembly to watch one cycle or compare fixture loading methods. Change a shift input and run the comparison to see what happens to output, first-pass yield, and work in process.</p>
+  <p>Open the exploded view, then watch a frame assembly cycle. Switch to Design the assembly line to compare shift output and fixture loading methods. Change a shift input and run the comparison to see what happens to output, first-pass yield, and work in process.</p>
   <p>Engineering basis &amp; sources shows the proposed checks, editable assumptions, and what would need to be verified on equipment.</p>
 </dialog>
 
