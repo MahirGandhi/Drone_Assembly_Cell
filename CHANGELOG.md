@@ -20,6 +20,12 @@ Restored the full guarded frame cell as the default manufacturing view. The line
 
 To undo this follow-up on its own, revert the commit titled **Restore the isometric workcell and clarify the line planner**.
 
+## Assembly animation review
+
+The assembly line is the default simulation view. It shows workpieces moving between stations, queue racks and output, with clickable labels on the floor. The frame-cycle demonstration adds a moving close-up camera, staged part handling and fastening feedback. The replay still uses the existing line model and the frame demonstration runs the existing cell sequence.
+
+Revert **Animate assembly flow and the frame workcell** to undo this review pass.
+
 ## Reverse selected changes
 
 Create a rollback branch from an up-to-date `main`. Use `git revert <commit>` to create a new commit that reverses a selected change. Start with newer commits when reversing multiple cycles. Cycles 2–4 share interface elements, so undoing an earlier cycle independently can require conflict resolution or a compatibility fix. Run `npm test` and `npm run build` before merging the rollback branch through GitHub.

@@ -77,7 +77,10 @@ export async function simulateLine(input,{seed=17,capture=true}={}) {
     if(resource==='technician'&&kind==='repair') technicianWork+=duration;
     if(capture) events.push({job:part.id,stage:index,unit,start,end:Math.min(end,input.seconds),kind,resource});
   }
-  function trace(part,stage,unit,state) {part.current={time:sim.timeNow,stage,unit,state};if(capture) part.trace.push(part.current);}
+  function trace(part,stage,unit,state,activity) {
+    part.current={time:sim.timeNow,stage,unit,state,...activity};
+    if(capture) part.trace.push(part.current);
+  }
   class Product extends Entity {
     constructor(id) {super();this.part={id,entered:null,accepted:null,scrapped:null,trace:[],failed:false};parts.push(this.part);}
     async work(index,unit,duration,resource,kind='working') {
@@ -103,7 +106,8 @@ export async function simulateLine(input,{seed=17,capture=true}={}) {
         }
         let slice=Math.min(left,machine.remaining);
         if(input.stopSeconds>0&&sim.timeNow<input.stopAt) slice=Math.min(slice,input.stopAt-sim.timeNow);
-        trace(p,index,unit,kind);interval(p,index,unit,sim.timeNow,sim.timeNow+slice,kind,resource);
+        trace(p,index,unit,kind,capture?{resource,ends:sim.timeNow+slice}:undefined);
+        interval(p,index,unit,sim.timeNow,sim.timeNow+slice,kind,resource);
         await this.delay(slice);
         if(resource==='operator') this.leaveQueue(staff);
         left-=slice;machine.remaining-=slice;
@@ -173,21 +177,29 @@ export async function simulateLine(input,{seed=17,capture=true}={}) {
 export function lineSnapshot(result,time) {
   const stations=result.stations.map(stage=>({id:stage.id,queued:0,queue:[],units:Array.from({length:stage.count},()=>({state:'idle',job:null})),completed:0}));
   let good=0,scrap=0,wip=0;
+  const output=[],discarded=new Set();
   for(const part of result.parts) {
     if(part.entered>time) continue;
-    for(const station of stations) if(part.trace.some(item=>item.stage===stations.indexOf(station)&&item.state==='blocked'&&item.time<=time+EPS)) station.completed++;
-    if(part.accepted!==null&&part.accepted<=time) {good++;continue;}
-    if(part.scrapped!==null&&part.scrapped<=time) {scrap++;continue;}
+    let event;
+    for(const item of part.trace) {
+      if(item.time>time+EPS) break;
+      if(item.state==='blocked') stations[item.stage].completed++;
+      if(item.time<=time) event=item;
+    }
+    if(part.accepted!==null&&part.accepted<=time) {good++;output.push({id:part.id,time:part.accepted});continue;}
+    if(part.scrapped!==null&&part.scrapped<=time) {scrap++;discarded.add(part.id);continue;}
     wip++;
-    const event=part.trace.findLast(item=>item.time<=time);
     if(!event||event.stage>=stations.length) continue;
     if(event.unit===null) {
       stations[event.stage].queued++;
       stations[event.stage].queue.push(part.id);
     }
-    else stations[event.stage].units[event.unit]={state:event.state,job:part.id};
+    else {
+      const progress=event.ends>event.time?Math.min(1,(time-event.time)/(event.ends-event.time)):0;
+      stations[event.stage].units[event.unit]={state:event.state,job:part.id,resource:event.resource,progress};
+    }
   }
-  return {good,scrap,wip,stations};
+  return {good,scrap,wip,stations,output,discarded,time};
 }
 
 export function designMetrics(input) {

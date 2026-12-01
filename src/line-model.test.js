@@ -15,6 +15,10 @@ test('library scheduler preserves exact horizon, product conservation and playba
   assert.equal(lineSnapshot(run,60).good,run.good);
   assert.equal(lineSnapshot(run,60).wip,run.wip);
   assert.equal(lineSnapshot(run,4.99).good,0);
+  const duringTest=lineSnapshot(run,3.5).stations[3].units[0];
+  assert.equal(duringTest.resource,'machine');
+  assert.equal(duringTest.progress,.5);
+  assert.deepEqual(lineSnapshot(run,5).output,[{id:1,time:5}]);
   for(const event of run.events) assert.ok(event.start<=event.end&&event.end<=60);
 });
 test('failed rework scraps material; repair consumes labor and cannot manufacture acceptance',async()=>{

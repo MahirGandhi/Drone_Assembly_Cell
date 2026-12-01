@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Explore the X500 drone, follow frame assembly and compare manufacturing capacity, staffing and production losses."><title>X500 Drone Assembly Line</title></head>
-<body data-workspace="cell" data-page="simulator">
+<body data-workspace="line" data-page="simulator">
 <header>
   <div class="brand"><strong>X500 Drone Assembly Line</strong></div>
   <nav class="header-tools" aria-label="Project pages">
@@ -21,13 +21,13 @@
       <h1 id="product-tour-title">X500 Drone Assembly Line</h1>
       <p>I designed a five-station line to assemble an X500 drone from purchased parts and tested how staffing, equipment, and production losses affect output.</p>
       <button class="primary" id="product-toggle" type="button" aria-controls="product-parts" aria-expanded="false">Explode view</button>
-      <a href="#simulation-workspace" id="see-line">See the assembly cell</a>
+      <a href="#station" id="see-line">Open the assembly line</a>
       <ol id="product-parts" class="product-parts" aria-label="Drone components" hidden></ol>
     </div>
   </div>
 </section>
 <main id="simulation-workspace">
-  <nav class="workspace-tabs" aria-label="Manufacturing workspace"><button id="workspace-cell" type="button" aria-pressed="true">Frame assembly cell</button><button id="workspace-line" type="button" aria-pressed="false">Design the assembly line</button></nav>
+  <nav class="workspace-tabs" aria-label="Manufacturing workspace"><button id="workspace-cell" type="button" aria-pressed="false">Frame assembly cell</button><button id="workspace-line" type="button" aria-pressed="true">Assembly line</button></nav>
 
   <section class="controls" id="station-controls" aria-label="Station controls">
     <div class="cycle-controls">
@@ -37,7 +37,7 @@
         <button id="export">Export run record</button>
       </div>
       <div class="actions cycle-playback"><button id="run" class="primary">Start cycle</button><button id="reset">New run</button>
-        <label>Playback speed<select id="speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="12">12×</option></select></label></div>
+        <label>Playback speed<select id="speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="12">12×</option></select></label></div>
       <details class="cell-settings">
         <summary>Cell details</summary>
         <div class="cycle-fields">
@@ -104,7 +104,7 @@
       <p id="line-error" role="alert" hidden></p>
       <p id="line-result-state" class="result-state" role="status"></p>
 
-      <div class="line-playback" id="line-playback" hidden><p class="playback-label">Shift replay <span>120× speed</span></p><button type="button" id="line-play">Play shift</button><label>Simulated shift time<input id="line-time" type="range" min="0" max="25200" value="0" step="1"></label><output id="line-clock">0.0 min</output><p id="line-live-counts"></p></div>
+
 
     </section>
 
@@ -120,7 +120,7 @@
     </details>
   </section>
 
-  <section class="view" id="station" aria-label="3D assembly cell" tabindex="-1">
+  <section class="view" id="station" aria-label="3D assembly line" tabindex="-1">
     <div class="camera-toolbar" role="group" aria-label="Camera views">
       <div class="camera-name"><small>CAMERA</small><strong id="camera-label">Isometric</strong></div>
       <div class="view-buttons">
@@ -128,12 +128,21 @@
         <button data-camera-scope="cell" id="iso" aria-pressed="true">Isometric</button>
         <button data-camera-scope="cell" id="focus" aria-pressed="false">Fixture</button>
         <button data-camera-scope="cell" id="plan" aria-pressed="false">Shift layout</button>
+        <button id="watch-cell" type="button" hidden>Watch a frame cycle</button>
         <button id="line-camera" aria-pressed="true">Reset line view</button>
       </div>
+    </div>
+    <div class="line-playback" id="line-playback" hidden>
+      <button type="button" id="line-play">Play shift</button>
+      <label>Replay speed<select id="line-speed"><option value="15">15×</option><option value="30" selected>30×</option><option value="120">120×</option></select></label>
+      <label class="replay-time">Shift time<input id="line-time" type="range" min="0" max="25200" value="0" step="1"></label>
+      <output id="line-clock">0.0 min</output><p id="line-live-counts"></p>
     </div>
     <ol id="line-flow" class="line-flow" aria-label="Assembly sequence"></ol>
     <div class="viewport">
       <div id="scene"></div>
+      <div id="scene-stations" aria-label="Workstations on the floor"></div>
+      <div id="scene-readout" hidden><strong id="scene-step"></strong><span id="scene-feedback"></span></div>
       <div class="station-bottom">
         <div id="part-guide" hidden><div><strong id="guide-part"></strong><p id="guide-operation"></p></div><button id="clear-guide" type="button" aria-label="Clear component highlight">×</button></div>
         <div id="shift-layout-details" class="shift-layout-details" hidden><strong id="layout-title"></strong><p id="layout-output"></p><ol id="layout-bays" aria-label="Modeled output by cell"></ol></div>
@@ -163,7 +172,6 @@
       <option value="false">Operator loads and unloads</option>
       <option value="true">Robot loads and unloads</option>
     </select></label>
-    <button id="watch-cell" type="button" hidden>Watch one cycle</button>
   </section>
   <section id="cell-timeline" aria-label="Modeled work sequence">
     <h3>Operator and automatic work</h3>

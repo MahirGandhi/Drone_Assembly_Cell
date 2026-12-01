@@ -30,7 +30,8 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
   const flow=byId('line-flow');
   flow.innerHTML=stationNames.map((name,index)=>`<li><button type="button" data-stage="${index}" aria-pressed="false"><strong>${name}</strong><span class="flow-resources"></span><small class="flow-state">Calculate a shift to see the work.</small><small class="flow-queue"></small></button></li>`).join('');
   const flowButtons=[...flow.querySelectorAll('button')];
-  flowButtons.forEach((button,index)=>button.addEventListener('click',()=>{
+  function selectStation(index) {
+    const button=flowButtons[index];
     flowButtons.forEach(other=>other.setAttribute('aria-pressed',String(other===button)));
     selectedStage=index;
     byId('station-details').hidden=false;
@@ -41,7 +42,8 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
     byId('loading-method').hidden=index!==1;
     syncStationInputs();
     onStationFocus(index);
-  }));
+  }
+  flowButtons.forEach((button,index)=>button.addEventListener('click',()=>selectStation(index)));
   for(const key of ['count','seconds','touch','defect']) {
     const label=document.createElement('label');
     label.dataset.field=key;
@@ -78,7 +80,12 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
     input.stages=input.stages.map((stage,index)=>({...stage,...Object.fromEntries(['count','seconds','touch','defect','area','cost'].map(key=>[key,Number(values.get(`s${index}-${key}`))]))}));
     return input;
   }
-  function pause() {playing=false;byId('line-play').textContent='Play shift';}
+  function pause() {
+    const wasPlaying=playing;
+    playing=false;
+    byId('line-play').textContent='Play shift';
+    if(wasPlaying) update();
+  }
   function setAvailability() {
     const disabled=!study||stale||busy;
     for(const id of ['line-play','line-time','line-export']) byId(id).disabled=disabled;
@@ -184,7 +191,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
       }
       study=result;
       baseline??=result;
-      time=Math.min(focus?0:600,study.input.seconds);
+      time=0;
       stale=false;
       display();
       if(focus) onFocus();
@@ -250,9 +257,16 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
     const link=document.createElement('a');link.href=url;link.download='x500-shift-comparison.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   byId('line-play').onclick=()=>{if(!study||stale||busy) return;onFocus();if(time>=study.input.seconds) time=0;playing=!playing;last=performance.now();byId('line-play').textContent=playing?'Pause shift':'Play shift';update();};
-  byId('line-time').oninput=()=>{if(!study||stale||busy) return;pause();time=Number(byId('line-time').value);onFocus();update();};
+  byId('line-time').oninput=()=>{
+    if(!study||stale||busy) return;
+    const requestedTime=Number(byId('line-time').value);
+    pause();
+    time=requestedTime;
+    onFocus();
+    update();
+  };
   document.addEventListener('visibilitychange',()=>{last=performance.now();});
   setAvailability();
-  return {pause,selectedLoading(){return study?.input.auto??false;},focus(){if(study){onFocus();update();}else calculate(false);},calculate,
-    tick(now){if(playing&&!stale&&!document.hidden&&study){time=Math.min(study.input.seconds,time+(now-last)/1000*120);if(now-lastUI>=150||time>=study.input.seconds){update();lastUI=now;}if(time>=study.input.seconds) pause();}last=now;}};
+  return {pause,selectStation,selectedLoading(){return study?.input.auto??false;},focus(){if(study){onFocus();update();}else calculate(false);},calculate,
+    tick(now){if(playing&&!stale&&!document.hidden&&study){time=Math.min(study.input.seconds,time+(now-last)/1000*Number(byId('line-speed').value));if(now-lastUI>=85||time>=study.input.seconds){update();lastUI=now;}if(time>=study.input.seconds) pause();}last=now;}};
 }

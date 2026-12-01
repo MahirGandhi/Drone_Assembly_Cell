@@ -13,3 +13,12 @@
 - [Open Industry Project](https://www.openindustryproject.org/) informed the line overview. [Onur Rauf Bingol’s Omniverse workcell](https://onurraufbingol.com/projects/omniverse/) informed the close-up. The site reuses its existing cell model and has no new assets or dependencies.
 - The desktop SVG preview opened on the guarded isometric cell. Start advanced the cycle to 18.0 simulated seconds and pause held it there. Switching to the line showed dark labels on an off-white planner.
 - A read-only review flagged workpieces intersecting benches and queue racks, and pale fault instructions on the light controls. Both were corrected. The SVG preview shows the process states, and hardware WebGL interpolation remains unverified.
+
+## Assembly animation preview
+
+- The desktop SVG preview opened on the full line. During replay the frame assembly queue reached two units. Clicking its floor label focused the camera on that station and showed the active assembly and queue in the inspector.
+- Seeking to the end while replaying paused the clock at 420 minutes with 111 accepted and eight in process. Seeking back and opening the frame-cycle demonstration paused the line and started the separate cell clock.
+- The frame-cycle camera moved in for the first joint and returned to the isometric view for unload. The browser showed 16 accepted joints and one good frame after 220.6 modeled seconds. No application console errors were recorded in this check.
+- Applying the suggested layout for a 160-unit target drew two frame and two avionics workstations on the same floor. The revised replay ended with 163 accepted and 15 in process.
+- Scoped review caught two interactions between replay and input edits: transfers continued after an edit stopped the clock, and pausing could overwrite a requested seek. Both were corrected. The seek was checked in the browser.
+- All 23 tests, the checked production build, and the Git whitespace check passed. Hardware WebGL motion has not been visually verified. Transfer paths and workcell movement are illustrative and remain unqualified for physical use.

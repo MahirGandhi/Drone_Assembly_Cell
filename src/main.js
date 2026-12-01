@@ -38,6 +38,7 @@ let shiftTime=0;
 let shiftLast;
 let cameraKey='iso';
 let liveCamera='iso';
+let guidedCamera=false;
 const resources={operator:'Operator',robot:'Robot',fixture:'Fixture',inspection:'Inspection',authorization:'Operator restart'};
 function reset() {
   cell=new Cell({auto:byId('mode').value==='auto',fault:byId('fault').value,guided:byId('guided').checked});
@@ -163,9 +164,12 @@ function selectCamera(key) {
     byId('shift-play').textContent='Play shift';
   }
   cameraKey=key;
+  if(wholeLine) guidedCamera=false;
+  byId('station').setAttribute('aria-label',wholeLine?'3D assembly line':'3D frame assembly cell');
   if (!['plan','line'].includes(key)) liveCamera=key;
   view?.setCamera(key);
   byId('camera-label').textContent=cameraNames[key];
+  byId('scene-readout').hidden=wholeLine||key==='plan';
   for (const name of Object.keys(cameraNames)) {
     byId(name==='line'?'line-camera':name).setAttribute('aria-pressed',String(name===key));
   }
@@ -175,7 +179,7 @@ function selectCamera(key) {
   byId('gate').hidden=planning||wholeLine;
   byId('part-guide').hidden=planning||wholeLine || !byId('guide-part').textContent;
 }
-for (const key of ['top','iso','focus']) byId(key).onclick=()=>selectCamera(key);
+for (const key of ['top','iso','focus']) byId(key).onclick=()=>{guidedCamera=false;selectCamera(key);};
 
 initProductTour();
 const supplyStudy=byId('supply-study');
@@ -331,6 +335,14 @@ byId('speed').onchange=()=>{
   speed=Number(byId('speed').value);
 };
 document.addEventListener('visibilitychange',()=>{lastTick=performance.now();shiftLast=lastTick;});
+function updateSceneReadout() {
+  const step=cell.op;
+  byId('scene-step').textContent=cell.status==='complete'?'Frame transferred to output':
+    cell.status==='ready'?'Ready for frame assembly':step?.label??'Cycle complete';
+  byId('scene-feedback').textContent=step?.joint!==undefined
+    ? 'Joint '+String(step.joint+1).padStart(2,'0')+' · '+cell.accepted.size+' of 16 accepted'+(cell.held?' · '+cell.held.reason:'')
+    : cell.accessOpen?'Gate open · automatic work inhibited':cell.held?.reason??'';
+}
 function frame() {
   const now=performance.now();
   lineStudy?.tick(now);
@@ -346,6 +358,11 @@ function frame() {
   advance(now);
   if(now-lastRefresh>=100 || rendered!==cell.history.length) {
     refresh();
+    if(cameraKey!=='line') updateSceneReadout();
+    if(guidedCamera && cell.status==='running') {
+      if(cameraKey==='iso' && ['dock','pick'].includes(cell.op?.key)) selectCamera('focus');
+      if(cameraKey==='focus' && ['undock','park','unload'].includes(cell.op?.key)) selectCamera('iso');
+    }
     lastRefresh=now;
   }
   view?.animate(cell,now);
@@ -353,17 +370,27 @@ function frame() {
 }
 requestAnimationFrame(frame);
 
-lineStudy=initLineStudy({onLayout:study=>{view?.setLineLayout(study.input);if(cameraKey==='line')selectCamera('line');},onState:(state,playing)=>view?.setLineState(state,playing),onFocus:()=>{if(cameraKey!=='line')selectCamera('line');},onStationFocus:()=>{}});
+lineStudy=initLineStudy({
+  onLayout:study=>view?.setLineLayout(study.input),
+  onState:(state,playing)=>view?.setLineState(state,playing),
+  onFocus:()=>{if(cameraKey!=='line')selectCamera('line');},
+  onStationFocus:index=>view?.focusLineStage(index),
+});
+view?.setStationSelection(index=>lineStudy.selectStation(index));
 byId('workspace-cell').onclick=()=>selectCamera(liveCamera);
 byId('watch-cell').onclick=()=>{
   const mode=lineStudy.selectedLoading();
   byId('mode').value=mode?'auto':'manual';
   reset();
   selectCamera('iso');
-  byId('run').focus();
+  guidedCamera=true;
+  cell.start();
+  refresh();
+  byId('station').focus({preventScroll:true});
 };
-byId('see-line').addEventListener('click',()=>selectCamera('iso'));
+byId('see-line').addEventListener('click',()=>lineStudy.focus());
 byId('workspace-line').onclick=()=>lineStudy.focus();
 byId('line-camera').onclick=()=>{lineStudy.focus();view?.setCamera('line');};
 pages=initPages({onLeaveSimulator(){lineStudy.pause();shiftPlaying=false;byId('shift-play').textContent='Play shift';if(['running','waiting'].includes(cell.status)){cell.stop();refresh();}}});
+selectCamera('line');
 lineStudy.calculate(false,false);

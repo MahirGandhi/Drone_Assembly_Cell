@@ -9,6 +9,17 @@ import {operatorAccess,supplyPositions} from './supply-layout.js';
 
 const V=(x,y,z)=>new T.Vector3(x,y,z);
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const ease=t=>T.MathUtils.smoothstep(t,0,1);
+function traversePath(point,path,progress) {
+  const lengths=path.slice(1).map((end,index)=>end.distanceTo(path[index]));
+  let remaining=progress*lengths.reduce((sum,length)=>sum+length,0);
+  for(let index=0;index<lengths.length;index++) {
+    const length=lengths[index];
+    if(length>0&&remaining<length) return point.lerpVectors(path[index],path[index+1],remaining/length);
+    remaining-=length;
+  }
+  return point.copy(path.at(-1));
+}
 const mat=(color,metalness=.15,roughness=.58)=>new T.MeshStandardMaterial({color,metalness,roughness});
 const steel=mat(0x9ba9ad,.55), dark=mat(0x222b33), black=mat(0x14191e), carbon=mat(0x273038,.36);
 const orange=mat(0xe27b2d), yellow=mat(0xf4bd3b), blue=mat(0x346983), rubber=mat(0x111416);
@@ -75,6 +86,20 @@ export function createView(host,onAssetStatus=()=>{}) {
   const layout=new T.Group();
   const lineLayout=new T.Group();
   const lineMarkers=[];
+  const sceneStations=document.getElementById('scene-stations');
+  const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  let cameraMove;
+  let stationSelection=()=>{};
+  let lineAisleZ=3.25;
+  let linePlaying=false;
+  const stageButtons=['Lower-frame prep','Frame assembly','Avionics','Bench test','Final inspection'].map((name,index)=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent=name;
+    button.onclick=()=>stationSelection(index);
+    sceneStations.append(button);
+    return button;
+  });
   const lineJobs=new T.Group();
   const jobMeshes=new Map();
   const jobModels=[];
@@ -124,7 +149,7 @@ export function createView(host,onAssetStatus=()=>{}) {
   };
   fence([-3.3,-2.2],[3.3,-2.2]);fence([-3.3,-2.2],[-3.3,2.14]);fence([3.3,-2.2],[3.3,2.14]);
   fence([-3.3,2.14],[-.85,2.14]);fence([.85,2.14],[3.3,2.14]);
-  const gate=new T.Group();station.add(gate);gate.position.set(-.85,0,2.14);
+  const gate=new T.Group();gate.name='access-gate';station.add(gate);gate.position.set(-.85,0,2.14);
   for(const x of [0,1.67]) box(gate,x,.79,0,.059,1.58,.06,yellow);
   for(const y of [.35,1.53]) box(gate,.835,y,0,1.67,.035,.045,yellow);
   for(let x=.08;x<1.65;x+=.095) box(gate,x,.94,0,.008,1.17,.008,glass);
@@ -292,6 +317,35 @@ export function createView(host,onAssetStatus=()=>{}) {
   const jaw2=box(tool,.027,-.059,0,.019,.062,.023,steel);
   const home=V(.37,1.49,-.42);
   const tip=home.clone();
+  const toolSpin=new T.Group();
+  tool.add(toolSpin);
+  toolSpin.add(bit);
+  box(toolSpin,.009,-.086,0,.003,.024,.003,dark);
+  box(tool,0,-.043,0,.09,.017,.083,steel);
+  cyl(tool,0,-.066,0,.021,.032,dark,12);
+  const rotorMark=box(wrist,.061,0,0,.015,.043,.047,dark);
+  const linkInset=line(station,base,base.clone().add(V(0,1,0)),.026,dark);
+  const inspectionLamp=box(station,fx,1.48,fz-.23,.34,.065,.042,dark);
+  const scanLine=box(station,fx,fy+.039,fz,.22,.0018,.004,
+    new T.MeshBasicMaterial({color:0x48c2ed}),false);
+  scanLine.visible=false;
+  const fixturePoint=V(fx,fy,fz);
+  const workerPark=V(.43,0,2.75);
+  const workerApproach=V(.40,0,1.34);
+  const grasp=V(0,.123,0);
+  const toolClearance=.29;
+  const bitContact=.17;
+  const port=(joint,height=toolClearance)=>jointLocations[joint].clone().add(V(0,height,0));
+  const feedPoint=joint=>feeder[joint].clone().add(V(0,bitContact,0));
+  const partDelivery=.78;
+  function carryPart(point,start,end,t,lift) {
+    const upper=Math.max(start.y,end.y)+lift;
+    if(t<.2) return point.set(start.x,T.MathUtils.lerp(start.y,upper,ease(t/.2)),start.z);
+    if(t>.78) return point.set(end.x,T.MathUtils.lerp(upper,end.y,ease((t-.78)/.22)),end.z);
+    point.lerpVectors(start,end,ease((t-.2)/.58));
+    point.y=upper;
+    return point;
+  }
   const dock=V(1.84,1.17,-.71);
   const operator=new T.Group();operator.name='station-operator';station.add(operator);
   cyl(operator,0,1.25,0,.15,.37,mat(0x888f62));
@@ -361,6 +415,11 @@ export function createView(host,onAssetStatus=()=>{}) {
   }
 
   function setCamera(next) {
+    const previousMode=cameraMode;
+    const oldPosition=camera.position.clone();
+    const oldTarget=controls.target.clone();
+    const oldZoom=camera.zoom;
+    cameraMove=null;
     cameraMode=next;
     const planning=next==='plan';
     const wholeLine=next==='line';
@@ -368,14 +427,16 @@ export function createView(host,onAssetStatus=()=>{}) {
     layout.visible=planning;
     lineLayout.visible=wholeLine;
     lineJobs.visible=wholeLine;
+    sceneStations.hidden=!wholeLine;
     grid.visible=!wholeLine;
     controls.enabled=!wholeLine && next!=='focus';
     renderer.domElement.style.touchAction=controls.enabled?'none':'pan-y';
     ground.scale.set(wholeLine?3:1,1,wholeLine?3:1);grid.scale.setScalar(wholeLine?3:1);
     controls.target.set(next==='focus'?fx:0,next==='focus'?fy:0,next==='focus'?fz:.12);
+    scene.background.setHex(wholeLine?0xe4e9e7:0xeeeae2);
     if (wholeLine) {
       lineFocusedStage=null;
-      camera.position.set(7,32,23);fitLine();
+      camera.position.set(5.5,25,24);fitLine();
     } else if (planning) {
       camera.position.set(0,24,.001);
       fitPlan();
@@ -385,6 +446,13 @@ export function createView(host,onAssetStatus=()=>{}) {
       else camera.position.set(0,10,2.38);
       camera.zoom=next==='focus'?3.3:next==='iso'?.87:1;
     }
+    if(!reduceMotion.matches && (previousMode==='iso'&&next==='focus'||previousMode==='focus'&&next==='iso')) {
+      cameraMove={start:performance.now(),from:oldPosition,to:camera.position.clone(),
+        fromAim:oldTarget,aim:controls.target.clone(),zoom:oldZoom,destinationZoom:camera.zoom};
+      camera.position.copy(oldPosition);
+      controls.target.copy(oldTarget);
+      camera.zoom=oldZoom;
+    }
     controls.minZoom=Math.min(.65,camera.zoom);
     camera.updateProjectionMatrix();controls.update();
     needsRender=true;
@@ -392,7 +460,7 @@ export function createView(host,onAssetStatus=()=>{}) {
 
   const shiftIndicators=[];
   function fitLine() {
-    const width=lineFocusedStage===null?lineExtent.width:8;
+    const width=lineFocusedStage===null?lineExtent.width:9.5;
     const height=lineFocusedStage===null?lineExtent.height:lineInput.stages[lineFocusedStage].count*6+1;
     camera.zoom=Math.min((camera.right-camera.left)/width,(camera.top-camera.bottom)/height);
   }
@@ -400,21 +468,43 @@ export function createView(host,onAssetStatus=()=>{}) {
     if(!lineInput||!Number.isInteger(index)||index<0||index>=lineInput.stages.length) return;
     lineFocusedStage=index;
     const x=(index-2)*7;
-    controls.target.set(x,0,0);camera.position.set(x,30,.9);fitLine();
-    camera.updateProjectionMatrix();controls.update();needsRender=true;
+    const zoom=camera.zoom;
+    fitLine();
+    const destinationZoom=camera.zoom;
+    camera.zoom=zoom;
+    const position=V(x+3.8,9,9);
+    const aim=V(x,.3,0);
+    if(reduceMotion.matches) {
+      camera.position.copy(position);controls.target.copy(aim);camera.zoom=destinationZoom;
+      camera.updateProjectionMatrix();controls.update();
+    } else {
+      cameraMove={start:performance.now(),from:camera.position.clone(),to:position,
+        fromAim:controls.target.clone(),aim,zoom,destinationZoom};
+    }
+    needsRender=true;
   }
   function setLineLayout(input) {
-    lineInput=input;lineFocusedStage=null;
+    lineInput=input;
+    if(cameraMode==='line') setCamera('line');
     const maxCount=Math.max(...input.stages.map(stage=>stage.count));
     const halfRows=(maxCount-1)*3;
-    lineExtent={width:35,height:Math.max((maxCount-1)*6+10.5,input.buffer*.57+5)};
+    lineAisleZ=halfRows+3.25;
+    const aisleZ=lineAisleZ;
+    lineExtent={width:42,height:Math.max((maxCount-1)*6+12,input.buffer*.66+5)};
     lineLayout.traverse(object=>{if(object.name==='floor-label'&&object.material?.map){object.material.map.dispose();object.material.dispose();}});
     lineLayout.clear();lineMarkers.length=0;
     lineJobs.clear();jobMeshes.clear();
+    box(lineLayout,0,.012,aisleZ,39,.018,.84,aisle,false);
+    for(let x=-18;x<18;x+=1.2) box(lineLayout,x,.026,aisleZ,.54,.004,.025,carrierEdge,false);
+    for(const [x,z,w,d] of [[-17,0,1.4,1.25],[17.4,0,2.1,4.2],[15.6,aisleZ,1.2,1]]) {
+      box(lineLayout,x,.56,z,w,.11,d,steel);
+      for(const dx of [-1,1]) for(const dz of [-1,1]) box(lineLayout,x+dx*(w/2-.12),.26,z+dz*(d/2-.12),.06,.52,.06,dark);
+    }
+    box(lineLayout,15.6,.64,aisleZ,1.11,.055,.91,mat(0x995d52));
     lineInput.stages.forEach((stage,index)=>{
       const x=(index-2)*7, markers=[];
       const waitingX=x-(stage.id==='frame'?3.9:2.2);
-      const queuePitch=.57;
+      const queuePitch=.66;
       const queueLength=Math.max(1.2,input.buffer*queuePitch+.16);
       if(input.buffer>0) {
         box(lineLayout,waitingX,.67,0,1.04,.08,queueLength,carrierEdge);
@@ -423,27 +513,32 @@ export function createView(host,onAssetStatus=()=>{}) {
           for(const z of [-queueLength/2+.12,queueLength/2-.12]) box(lineLayout,waitingX+side*.42,.33,z,.06,.66,.06,dark);
         }
       }
-      if(index<lineInput.stages.length-1) {
-        // This floor marking indicates process order. The replay models no conveyor.
-        box(lineLayout,x+3.5,.017,2.75,3.2,.015,.055,aisle,false);
-      }
+      box(lineLayout,x,.012,aisleZ/2,.52,.013,aisleZ,aisle,false);
       for(let unit=0;unit<stage.count;unit++) {
         const z=(unit-(stage.count-1)/2)*6;
+        let attendant, tester;
         if(stage.id==='frame' && snapshot) {
           const frameCell=snapshot.clone();
           frameCell.position.set(x,0,z);
           frameCell.children.forEach(object=>{
             if(object.userData.lineWorkpiece) object.visible=false;
+            if(object.name==='access-gate') object.rotation.y=-Math.PI/2;
           });
           lineLayout.add(frameCell);
         } else {
           box(lineLayout,x,.025,z,3.2,.05,3.7,aisle,false);
           box(lineLayout,x,.85,z,1.8,.08,1.15,table);
           for(const dx of [-.75,.75]) for(const dz of [-.43,.43]) box(lineLayout,x+dx,.42,z+dz,.07,.84,.07,steel);
+          attendant=operator.clone();
+          attendant.position.set(x+.42,0,z+.88);
+          attendant.rotation.y=Math.PI;
+          attendant.visible=false;
+          lineLayout.add(attendant);
           if(stage.id==='test') {
             box(lineLayout,x-.54,.99,z-.32,.54,.20,.32,blue);
             box(lineLayout,x-.54,1.26,z-.38,.52,.34,.08,dark);
             box(lineLayout,x-.54,1.26,z-.334,.44,.26,.012,carrier);
+            tester=box(lineLayout,x-.73,1.23,z-.323,.025,.024,.004,green);
           }
           if(stage.id==='prepare') for(const dx of [-.6,.6]) box(lineLayout,x+dx,.96,z-.30,.35,.13,.34,blue);
           if(stage.id==='avionics') {
@@ -459,7 +554,7 @@ export function createView(host,onAssetStatus=()=>{}) {
         const indicator=cyl(lineLayout,x+(stage.id==='frame'?2.8:.85),stage.id==='frame'?1.58:1.02,z,.11,.07,mat(0x79807d),12);
         const frameFixture=stage.id==='frame';
         const support=stage.id==='finish'?.934:stage.id==='avionics'?.917:.89;
-        markers.push({indicator,x:frameFixture?x+fx:x,y:frameFixture?fy:support,z:frameFixture?z+fz:z,frameFixture});
+        markers.push({indicator,attendant,tester,x:frameFixture?x+fx:x,y:frameFixture?fy:support,z:frameFixture?z+fz:z,frameFixture});
       }
       lineMarkers.push({markers,waitingX,queuePitch});
     });
@@ -468,47 +563,104 @@ export function createView(host,onAssetStatus=()=>{}) {
   }
 
   function setLineState(snapshot, playing=false) {
-    const visible=new Set();
-    function placeJob(id,stage,x,support,z,queued=false,frameFixture=false) {
-      const scale=queued?.92:1.12;
+    if(!lineInput) return;
+    linePlaying=playing&&!reduceMotion.matches;
+    const visible=new Set(), now=performance.now();
+    const aisleZ=lineAisleZ;
+    function placeJob(id,stage,x,support,z,location,frameFixture=false) {
+      const scale=location.startsWith('rack')?1:frameFixture?1:1.28;
       const y=frameFixture?support:support+jobModels[stage].userData.supportOffset*scale;
+      const destination=V(x,y,z);
       visible.add(id);
       let job=jobMeshes.get(id);
       if(!job) {
         job=new T.Group();
-        job.userData.target=V(x,y,z);
-        job.position.copy(job.userData.target);
+        job.userData.target=destination.clone();
+        job.userData.displayStage=stage;
+        job.position.copy(destination);
         for(const model of jobModels) job.add(model.clone());
+        job.userData.tray=box(job,0,0,0,.74,.025,.59,carrierEdge,false);
+        job.userData.tray.visible=false;
         lineJobs.add(job);
         jobMeshes.set(id,job);
       }
-      job.children.forEach((model,index)=>{model.visible=index===stage;});
+      const {target}=job.userData;
+      const entrance=frameFixture?z-fz+2.6:null;
+      if(!linePlaying) {
+        job.position.copy(destination);
+        job.userData.move=null;
+      } else if(!job.userData.location || !destination.equals(target)) {
+        const start=job.userData.location ? job.position.clone() : V(-17,.9,0);
+        const oldEntrance=job.userData.entrance;
+        const distant=Math.abs(start.x-x)>1.2||oldEntrance!=null||entrance!==null;
+        const path=[start,V(start.x,1.25,start.z)];
+        // Use the access opening and service aisle on long transfers.
+        // These display waypoints do not add time to the production model.
+        if(oldEntrance!=null) path.push(V(start.x,1.25,oldEntrance));
+        if(distant) {
+          const fromX=oldEntrance!=null?start.x+3.55:start.x;
+          const toX=entrance!==null?x+3.55:x;
+          if(oldEntrance!=null) path.push(V(fromX,1.25,oldEntrance));
+          path.push(V(fromX,1.25,aisleZ),V(toX,1.25,aisleZ));
+          if(entrance!==null) path.push(V(toX,1.25,entrance),V(x,1.25,entrance));
+        }
+        path.push(V(x,1.25,z),destination);
+        job.userData.move={path,start:now,duration:distant?1120:460};
+        job.position.copy(start);
+      }
+      target.copy(destination);
+      job.userData.location=location;
+      job.userData.entrance=entrance;
+      if(!job.userData.move || location==='scrap') job.userData.displayStage=stage;
+      job.userData.tray.position.y=-jobModels[job.userData.displayStage].userData.supportOffset-.016;
+      job.userData.arrivalStage=stage;
       job.scale.setScalar(scale);
-      job.userData.target.set(x,y,z);
-      if(!playing || !webgl || matchMedia('(prefers-reduced-motion: reduce)').matches) job.position.copy(job.userData.target);
+      job.children.forEach((model,index)=>{model.visible=index===job.userData.displayStage||model===job.userData.tray&&Boolean(job.userData.move);});
     }
     snapshot.stations.forEach((stage,index)=>{
       const layout=lineMarkers[index];
-      if(!layout) return;
-      stage.queue.forEach((id,i)=>placeJob(id,index,layout.waitingX,.71,(i-(stage.queue.length-1)/2)*layout.queuePitch,true));
+      const queueLength=Math.max(1.2,lineInput.buffer*layout.queuePitch+.16);
+      stage.queue.forEach((id,i)=>placeJob(id,index,layout.waitingX,.71,-queueLength/2+.31+i*layout.queuePitch,'rack'+index));
       stage.units.forEach((unit,i)=>{
         const marker=layout.markers[i];
-        if(!marker) return;
         const fault=['repair','repair-wait','blocked','scrap-handling'].includes(unit.state);
         const wait=['staff-wait','planned-stop','rework'].includes(unit.state);
-        marker.indicator.material.color.setHex(fault?0xa23931:wait?0xa77224:unit.state==='idle'?0x79807d:0x397755);
+        marker.indicator.material.color.setHex(fault?0xb64334:wait?0xd39a32:unit.state==='idle'?0x79807d:0x397755);
+        if(marker.attendant) {
+          marker.attendant.visible=unit.resource==='operator';
+          marker.attendant.position.x=marker.x+.28+.22*Math.cos((unit.progress??0)*Math.PI*2);
+          marker.attendant.rotation.y=Math.PI-.27*Math.sin((unit.progress??0)*Math.PI*2);
+        }
+        if(marker.tester) {
+          marker.tester.visible=unit.state==='working'&&unit.resource==='machine';
+          marker.tester.position.x=marker.x-.73+.37*(unit.progress??0);
+        }
         if(unit.job!==null) {
           const stageAtFixture=unit.state==='blocked'?index+1:index;
-          placeJob(unit.job,stageAtFixture,marker.x,marker.y,marker.z,false,marker.frameFixture);
+          placeJob(unit.job,stageAtFixture,marker.x,marker.y,marker.z,'bench'+index,marker.frameFixture);
         }
       });
+      const working=stage.units.some(unit=>unit.state==='working');
+      const stopped=stage.units.some(unit=>['blocked','repair','repair-wait'].includes(unit.state));
+      stageButtons[index].dataset.state=stopped?'stopped':working?'working':'idle';
+      stageButtons[index].textContent=stageButtons[index].textContent.split(' · ')[0]+(stage.queued?' · '+stage.queued+' waiting':'');
+    });
+    const pickup=Math.floor(snapshot.time/lineInput.pickupInterval)*lineInput.pickupInterval;
+    snapshot.output.filter(item=>item.time>=pickup).slice(-10).forEach(({id},i)=>{
+      placeJob(id,5,17.04+.72*(i%2),.615,-1.44+.72*Math.floor(i/2),'output');
     });
     for(const [id,job] of jobMeshes) if(!visible.has(id)) {
+      if(linePlaying&&snapshot.discarded.has(id)&&job.userData.location!=='scrap') {
+        placeJob(id,job.userData.displayStage,15.6,.67,aisleZ,'scrap');
+        continue;
+      }
+      if (linePlaying&&job.userData.location==='scrap'&&job.userData.move) continue;
       lineJobs.remove(job);
       jobMeshes.delete(id);
     }
     needsRender=true;
   }
+
   function setLayout({cells,operators,bays}) {
     if (!snapshot) return;
     layout.clear();
@@ -602,13 +754,38 @@ export function createView(host,onAssetStatus=()=>{}) {
   function render(now,changed) {
     controls.update();
     motionDirty ||= changed;
-    if (cameraMode==='line' && webgl) for(const job of jobMeshes.values()) {
-      if(job.position.distanceToSquared(job.userData.target)<.0001) continue;
-      job.position.lerp(job.userData.target,.18);
-      needsRender=true;
+    if(cameraMove) {
+      const f=clamp((now-cameraMove.start)/650,0,1);
+      camera.position.lerpVectors(cameraMove.from,cameraMove.to,ease(f));
+      controls.target.lerpVectors(cameraMove.fromAim,cameraMove.aim,ease(f));
+      camera.zoom=T.MathUtils.lerp(cameraMove.zoom,cameraMove.destinationZoom,ease(f));
+      camera.updateProjectionMatrix();controls.update();
+      if(f===1) cameraMove=null;
+      motionDirty=true;
     }
-    if (!needsRender && (!motionDirty || (!webgl && now-lastRender<100))) return;
+    if (cameraMode==='line') {
+      for(const job of jobMeshes.values()) {
+        const move=job.userData.move;
+        if(!move) continue;
+        const f=clamp((now-move.start)/move.duration,0,1);
+        traversePath(job.position,move.path,ease(f));
+        if(f===1) {
+          job.userData.move=null;
+          job.children.forEach((model,index)=>{model.visible=index===job.userData.arrivalStage;});
+          job.userData.displayStage=job.userData.arrivalStage;
+        }
+        motionDirty=true;
+      }
+    }
+    if (!needsRender && !motionDirty) return;
+    if (!webgl && now-lastRender<66) return;
     renderer.render(scene,camera);
+    if(cameraMode==='line') stageButtons.forEach((button,index)=>{
+      const point=V((index-2)*7,1,1.5).project(camera);
+      button.hidden=(lineFocusedStage!==null&&lineFocusedStage!==index)||Math.abs(point.x)>.91||Math.abs(point.y)>.86;
+      button.style.left=(50+point.x*50)+'%';
+      button.style.top=(50-point.y*50)+'%';
+    });
     lastRender=now;
     needsRender=false;
     motionDirty=false;
@@ -625,21 +802,20 @@ export function createView(host,onAssetStatus=()=>{}) {
     lastAccess=cell.accessOpen;
     lastStop=cell.stopLatched;
     lastTime=cell.time;
-    if (!changed && !needsRender) {
+    if (!changed && !needsRender && snapshot) {
       render(now,false);
       return;
     }
     const op=cell.op;
     const executing=cell.inFlight;
     const f=op?clamp(cell.elapsed/op.duration,0,1):0;
-    const delivery=op?.key==='unload'?1:.8;
+    const delivery=op?.key==='unload'?1:partDelivery;
     const carry=clamp((f-gripFraction)/(delivery-gripFraction),0,1);
     const outputOffset=V(1.68,0,.13);
     const transfer=V(0,0,0);
     if (cell.parts.top==='output') transfer.copy(outputOffset);
     else if (op?.key==='unload' && executing) {
-      transfer.copy(outputOffset).multiplyScalar(carry);
-      transfer.y+=.28*Math.sin(Math.PI*carry);
+      carryPart(transfer,fixturePoint,fixturePoint.clone().add(outputOffset),carry,.26).sub(fixturePoint);
     }
     for(const key of parts){
       const obj=objects[key], placed=cell.parts[key]!=='tray', pos=placement[key];
@@ -647,92 +823,114 @@ export function createView(host,onAssetStatus=()=>{}) {
       const ai=key.startsWith('arm')?Number(key.at(-1)):-1;
       obj.rotation.y=ai<0?0:placed?-angles[ai]:0;
       if(executing && op.key===key && !placed) {
-        obj.position.lerp(pos,carry);
-        obj.position.y+=Math.sin(carry*Math.PI)*.26;
-        if(ai>=0) obj.rotation.y=-angles[ai]*carry;
+        carryPart(obj.position,inputs[key],pos,carry,.18);
+        if(ai>=0) obj.rotation.y=-angles[ai]*ease((carry-.2)/.58);
       }
       if (placed) obj.position.add(transfer);
     }
     for(let i=0;i<16;i++){
       const nut=nutMarkers[i];
-      nut.visible=cell.nuts[i]==='fixture'||cell.nuts[i]==='joint';
+      nut.visible=cell.nuts[i]==='fixture'||cell.nuts[i]==='joint'||executing&&op.key==='prepare'&&(i+1)/16<=f;
       nut.position.set(jointLocations[i].x,fy-.007,jointLocations[i].z).add(transfer);
       const head=indicators[i];head.visible=cell.parts.top!=='tray';
       head.material=cell.held?.joint===i?red:cell.accepted.has(i)?green:white;
       head.position.copy(jointLocations[i]).add(transfer);
       rackScrews[i].visible=cell.screw!==i && !cell.accepted.has(i);
     }
+    const clampAmount=cell.clamped?1:executing&&op.key==='clamp'?ease(f):0;
     clamps.forEach(({lever,toe,sign})=>{
-      lever.rotation.y=cell.clamped?0:sign*Math.PI/2;
-      toe.visible=cell.clamped;
+      lever.rotation.y=sign*Math.PI/2*(1-clampAmount);
+      toe.position.x=fx+sign*(.29-.06*clampAmount);
+      toe.rotation.z=sign*(1-clampAmount)*.9;
     });
     beacon.material=cell.stopLatched||cell.status==='held'?red:
       ['waiting','paused'].includes(cell.status)?yellow:green;
-    gate.rotation.y=cell.accessOpen?Math.PI/2:0;
+    const opening=executing&&op.key==='enter'?0:executing&&op.key==='exit'?1-ease((f-.62)/.38):Number(cell.accessOpen);
+    gate.rotation.y=-Math.PI/2*opening;
+    scanLine.visible=executing&&op.key==='inspect';
+    scanLine.position.z=fz-.10+.20*ease(f);
+    inspectionLamp.material=scanLine.visible?blue:dark;
     tip.copy(home);
     if (executing) {
       if (op.resource==='robot' && (parts.includes(op.key)||op.key==='unload')) {
-        const gripPoint=objects[op.key==='unload'?'top':op.key].position.clone().add(V(0,.12,0));
-        const approach=op.key==='unload'?dock:home;
-        if (f<gripFraction) tip.lerpVectors(approach,gripPoint,f/gripFraction);
-        else if (op.key==='unload') tip.copy(gripPoint);
-        else tip.copy(gripPoint).lerp(home,clamp((f-.8)/.2,0,1));
+        const unloading=op.key==='unload';
+        const piece=unloading?'top':op.key;
+        const pickup=(unloading?placement.top:inputs[piece]).clone().add(grasp);
+        const gripPoint=objects[piece].position.clone().add(grasp);
+        if(f<gripFraction) carryPart(tip,home,pickup,f/gripFraction,.12);
+        else if(f<=partDelivery||unloading) tip.copy(gripPoint);
+        else carryPart(tip,gripPoint,home,(f-partDelivery)/(1-partDelivery),.10);
       }
-      if (op.key==='dock') tip.lerp(dock,f);
+      if (op.key==='dock') carryPart(tip,home,dock,f,.16);
       if (op.key==='pick') {
         const previous=cell.cycle[cell.index-1]?.joint;
-        const from=previous===undefined?dock:jointLocations[previous].clone().add(V(0,.28,0));
-        tip.lerpVectors(from,feeder[op.joint].clone().add(V(0,.17,0)),f);
-        tip.y+=.27*Math.sin(Math.PI*f);
+        const from=previous===undefined?dock:port(previous,bitContact);
+        carryPart(tip,from,feedPoint(op.joint),f,.18);
       }
-      if (op.key==='move') {
-        tip.lerpVectors(feeder[op.joint].clone().add(V(0,.17,0)),jointLocations[op.joint].clone().add(V(0,.28,0)),f);
-        tip.y+=.27*Math.sin(Math.PI*f);
+      if (op.key==='move') carryPart(tip,feedPoint(op.joint),port(op.joint),f,.19);
+      if (op.key==='run') tip.copy(port(op.joint,T.MathUtils.lerp(toolClearance,bitContact,ease(f/.8))));
+      if (op.key==='tighten') tip.copy(port(op.joint,bitContact));
+      if (op.key==='inspect') tip.copy(port(jointOrder.at(-1),T.MathUtils.lerp(bitContact,toolClearance,ease(f/.18))));
+      if (op.key==='undock') {
+        if(f<.65) carryPart(tip,port(jointOrder.at(-1)),dock,f/.65,.17);
+        else carryPart(tip,dock,home,(f-.65)/.35,.12);
       }
-      if (op.key==='run'||op.key==='tighten') {
-        const lift=op.key==='run'?1-f:clamp((f-.8)/.2,0,1);
-        tip.copy(jointLocations[op.joint]).add(V(0,.17+.11*lift,0));
-      }
-      if (op.key==='inspect'||op.key==='undock') {
-        tip.copy(jointLocations[jointOrder.at(-1)]).add(V(0,.28,0));
-        if (op.key==='undock') tip.lerp(dock,f);
-      }
-    } else if (cell.status==='complete' && cell.auto) tip.copy(objects.top.position).add(V(0,.12,0));
-    const operatorWorking=executing && op.resource==='operator' && !['enter','exit'].includes(op.key);
-    // All gestures use modeled step progress so a pause also holds the worker's pose.
+    } else if (cell.status==='complete' && cell.auto) tip.copy(objects.top.position).add(grasp);
+    const operatorTask=op?.resource==='operator' && !['enter','exit'].includes(op.key);
+    const operatorWorking=executing&&operatorTask;
     const workPoint=V(fx,fy+.045,fz);
     if (operatorWorking) {
       if (op.key==='unload') workPoint.copy(objects.top.position);
       else if (parts.includes(op.key)) workPoint.copy(objects[op.key].position);
-      else if (op.key==='prepare') workPoint.copy(jointLocations[Math.min(15,Math.floor(f*16))]);
-      else if (op.key==='wire') workPoint.copy(placement['arm'+Math.min(3,Math.floor(f*4))]);
-      operator.position.set(workPoint.x,0,Math.max(1.15,workPoint.z+.55));
-    } else operator.position.set(1.1,0,2.57);
+      else if (op.key==='prepare'||op.key==='wire') {
+        const targets=op.key==='prepare'?jointLocations:parts.slice(1,5).map(key=>placement[key]);
+        const sample=Math.min(f*targets.length,targets.length-1);
+        workPoint.lerpVectors(targets[Math.floor(sample)],targets[Math.ceil(sample)],ease(sample%1));
+      }
+    }
+    if(executing&&op.key==='enter') operator.position.copy(workerPark);
+    else if(executing&&op.key==='exit') operator.position.lerpVectors(workerApproach,workerPark,ease(f/.62));
+    else if(operatorWorking) {
+      operator.position.set(workPoint.x,0,Math.max(.97,workPoint.z+.50));
+      if(op.key==='prepare') operator.position.lerpVectors(workerApproach,operator.position.clone(),ease(f/.16));
+    } else operator.position.copy(cell.accessOpen?workerApproach:workerPark);
     operator.rotation.y=Math.PI;
     for (const {sign,atShoulder,sleeve,forearm,glove} of workerArms) {
-      const reach=operatorWorking ? .5-.5*Math.cos(2*Math.PI*(f*4+(sign+1)/4)) : 0;
+      const reaching=op?.key==='prepare'?ease(f/.16):op?.key==='wire'?ease(Math.sin(Math.PI*f)*3):
+        op?.key==='unload'?ease(f/gripFraction):ease(f/gripFraction)*(1-ease((f-partDelivery)/(1-partDelivery)));
+      const reach=operatorWorking?reaching:0;
       const atElbow=V(sign*.18,1.13+.07*reach,.05+.2*reach);
       const atHand=V(sign*.16,1.05,.12);
-      if (operatorWorking) atHand.lerp(V(sign*.046,workPoint.y+.04,operator.position.z-workPoint.z),.4+.6*reach);
+      if (operatorWorking) atHand.lerp(V(sign*.046,workPoint.y+.035,operator.position.z-workPoint.z),reach);
       setLine(sleeve,atShoulder,atElbow);
       setLine(forearm,atElbow,atHand);
       glove.position.copy(atHand);
     }
     workRing.visible=executing;
     if (executing) {
-      workRing.position.copy(operatorWorking?workPoint:op.resource==='robot'?tip:V(fx,fy+.04,fz));
-      const radius=op.joint!==undefined?.10:.22;
+      workRing.position.copy(op.joint!==undefined?jointLocations[op.joint]:operatorWorking?workPoint:V(fx,fy+.04,fz));
+      workRing.position.y+=.012;
+      const radius=op.joint!==undefined?.018:.082;
       workRing.scale.setScalar(radius);
     }
-    const delta=tip.clone().sub(base), length=delta.length();
-    const mid=base.clone().addScaledVector(delta,.5);
+    const delta=tip.clone().sub(shoulder.position), length=delta.length();
+    const mid=shoulder.position.clone().addScaledVector(delta,.5);
     const bend=V(0,1,0).addScaledVector(delta,-delta.y/(length*length)).normalize();
     mid.addScaledVector(bend,Math.sqrt(Math.max(0,1.18**2-length**2/4)));
     elbow.position.copy(mid);wrist.position.copy(tip);shoulder.position.set(base.x,.44,base.z);
+    shoulder.rotation.y=Math.atan2(tip.x-base.x,tip.z-base.z);
+    rotorMark.rotation.y=shoulder.rotation.y;
     setLine(upper,shoulder.position,mid);setLine(lower,mid,tip);
+    const upperDirection=mid.clone().sub(shoulder.position);
+    setLine(linkInset,shoulder.position.clone().addScaledVector(upperDirection,.21).add(V(0,0,.083)),
+      shoulder.position.clone().addScaledVector(upperDirection,.83).add(V(0,0,.083)));
+    toolSpin.rotation.y=executing&&['run','tighten'].includes(op.key)?f*Math.PI*16:0;
     setLine(cable,mid.clone().add(V(0,.09,0)),tip.clone().add(V(0,.05,0)));
     tool.position.copy(tip).add(V(0,-.035,0));bit.visible=cell.driver;jaw1.visible=jaw2.visible=!cell.driver;
     heldScrew.visible=cell.screw!==null;
+    const jawGap=executing&&op.resource==='robot'&&(parts.includes(op.key)||op.key==='unload')
+      ? .043-.018*ease(f/gripFraction)+.018*(op.key==='unload'?0:ease((f-partDelivery)/.12)) : .033;
+    jaw1.position.x=-jawGap;jaw2.position.x=jawGap;
     if (!snapshot) {
       // Reuse the existing frame meshes for recognizable workpieces at line scale.
       for(let stage=0;stage<=5;stage++) {
@@ -757,7 +955,7 @@ export function createView(host,onAssetStatus=()=>{}) {
       }
       snapshot=new T.Group();
       for (const object of station.children) {
-        if (object!==workRing && object!==accessGuide && object.name!=='station-operator' && object.name!=='floor-label' && !guides.includes(object)) {
+        if (object!==workRing && object!==scanLine && object!==accessGuide && object.name!=='station-operator' && object.name!=='floor-label' && !guides.includes(object)) {
           const copy=object.clone();
           // Captured static cell geometry is reused in the line overview. Unit
           // geometry is drawn separately at the location given by the shift trace.
@@ -770,5 +968,5 @@ export function createView(host,onAssetStatus=()=>{}) {
     else for (const guide of guides) guide.visible=false;
     render(now,changed);
   }
-  return {animate,setCamera,setLayout,highlight,setSupplyPlacement,setShiftState,setLineLayout,setLineState,focusLineStage};
+  return {animate,setCamera,setLayout,highlight,setSupplyPlacement,setShiftState,setLineLayout,setLineState,focusLineStage,setStationSelection(handle){stationSelection=handle;}};
 }

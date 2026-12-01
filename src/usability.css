@@ -281,3 +281,38 @@ body[data-workspace=line] #station .viewport { height:clamp(220px,34vw,450px); }
   body[data-workspace=cell] #station .viewport { height:clamp(320px,75vw,430px); }
   body[data-workspace=line] #station .viewport { height:180px; }
 }
+
+#station .viewport { position:relative; }
+#scene-stations { position:absolute; inset:0; pointer-events:none; }
+#scene-stations button {
+  position:absolute; transform:translate(-50%,10px); pointer-events:auto;
+  color:#f7f7f4; background:#253238; border:1px solid #718086;
+  border-radius:4px; padding:5px 8px; font-size:12px; white-space:nowrap;
+}
+#scene-stations button[data-state=working] { border-bottom:3px solid #86bc8d; }
+#scene-stations button[data-state=stopped] { border-bottom:3px solid #ef9d81; }
+#scene-readout {
+  position:absolute; inset:14px 14px auto auto; display:grid; gap:4px;
+  color:#f7f7f4; background:#233137; border-radius:4px; padding:9px 12px;
+  pointer-events:none; font-size:13px;
+}
+#scene-readout span:empty { display:none; }
+#scene-readout[hidden], #scene-stations[hidden], #station .line-playback[hidden] { display:none; }
+body[data-workspace=cell] #station .line-playback { display:none; }
+body[data-workspace=line] #station .camera-toolbar { display:flex; }
+#station .line-playback {
+  background:#fffdf9; border:0; border-bottom:1px solid #d3ccc1;
+  margin:0; padding:10px 14px; color:#222725;
+}
+#station .line-playback :is(button,select) { color:#222725; background:#fbfaf7; border-color:#bdb6a8; }
+#station .line-playback button { margin-top:auto; }
+#station .line-playback .replay-time { min-width:110px; }
+#station .line-playback #line-live-counts { color:#454744; }
+@media(max-width:760px) {
+  #scene-stations { display:none; }
+  #scene-readout { inset:8px 8px auto auto; max-width:75%; }
+}
+#station .line-playback label { flex:0 1 86px; min-width:70px; color:#373b38; }
+#station .line-playback .replay-time { flex:1 1 180px; }
+#station #watch-cell { margin:0; background:#803820; border-color:#803820; color:#fff; }
+body[data-workspace=cell] #station #watch-cell { display:none; }
