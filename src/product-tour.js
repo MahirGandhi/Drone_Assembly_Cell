@@ -36,6 +36,11 @@ export function initProductTour() {
     return {marker, leader};
   });
 
+  function updatePoster() {
+    poster.src = expanded ? '/models/x500-exploded.webp' : '/models/x500-assembled.webp';
+    poster.alt = expanded ? 'X500 reference drone with component groups separated' : 'X500 reference drone in assembled configuration';
+  }
+
   function toggleAssembly() {
     expanded = !expanded;
     callouts.removeAttribute('data-ready');
@@ -43,8 +48,7 @@ export function initProductTour() {
     toggle.setAttribute('aria-expanded', String(expanded));
     toggle.textContent = expanded ? 'Assemble' : 'Explode view';
     list.hidden = !expanded;
-    poster.src = expanded ? '/models/x500-exploded.webp' : '/models/x500-assembled.webp';
-    poster.alt = expanded ? 'X500 reference drone with component groups separated' : 'X500 reference drone in assembled configuration';
+    if (!view) updatePoster();
     view?.setExplosion(expanded ? 1 : 0);
   }
 
@@ -77,6 +81,7 @@ export function initProductTour() {
       event.preventDefault();
       view?.dispose();
       view = undefined;
+      updatePoster();
       poster.hidden = false;
       callouts.removeAttribute('data-ready');
     }, {capture:true, once:true});

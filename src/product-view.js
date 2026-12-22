@@ -64,14 +64,13 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
 
   const camera = new THREE.OrthographicCamera(-1,1,1,-1,.01,25);
   const controls = new OrbitControls(camera,renderer.domElement);
-  controls.enableDamping = webgl;
   controls.enablePan = false;
   // Let the landing page scroll normally over the model. Drag still orbits.
   controls.enableZoom = false;
   controls.autoRotateSpeed = 1.25;
   controls.enableRotate = false;
   renderer.domElement.style.touchAction = "pan-y";
-  const motionStart = {elapsed: 0};
+  let rotationElapsed = 0;
   const labelPosition = new THREE.Vector3();
   controls.minZoom = .85;
   controls.maxZoom = 8;
@@ -79,15 +78,26 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
   let selected = null;
   let isolated = false;
   let amount = 0;
+  let progress = 0;
   let targetAmount = 0;
   let rotating = true;
   let intersecting = true;
   let running = false;
   let previousTime = 0;
   let previousPaint = 0;
-  let animation = 0;
+  let animation = null;
   let needsRender = true;
-  controls.addEventListener('change',() => { needsRender = true; });
+  let viewportWidth = 0;
+  let viewportHeight = 0;
+  function scheduleFrame() {
+    if (running && animation === null) animation = requestAnimationFrame(render);
+  }
+
+  function invalidate() {
+    needsRender = true;
+    scheduleFrame();
+  }
+  controls.addEventListener('change', invalidate);
   controls.addEventListener('start', () => { setRotation(false); onCameraChange?.(null); });
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const objects = [];
@@ -230,13 +240,14 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
     const shape = new THREE.BufferGeometry().setFromPoints([vector(x,0,z),vector(x,0,z)]);
     const guide = new THREE.Line(shape,guideMaterial);
     guide.frustumCulled = false;
+    guide.computeLineDistances();
     guides.push(guide);
     aids.add(guide);
   }
 
   function updateFrustum() {
-    const aspect = host.clientWidth / Math.max(1, host.clientHeight);
-    const span = .41 + .17 * amount;
+    const aspect = viewportWidth / viewportHeight;
+    const span = .41 + .12 * amount;
     const half = Math.max(span, span / aspect);
     Object.assign(camera, {left: -half * aspect, right: half * aspect, top: half, bottom: -half});
     camera.updateProjectionMatrix();
@@ -245,18 +256,20 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
   function fit() {
     const width = host.clientWidth;
     const height = host.clientHeight;
-    if (!width || !height) return;
+    if (!width || !height || (width === viewportWidth && height === viewportHeight)) return;
+    viewportWidth = width;
+    viewportHeight = height;
     updateFrustum();
     renderer.setSize(width, height, false);
     if (isolated) frameSelection();
-    needsRender = true;
+    invalidate();
   }
 
   function setRotation(value) {
     rotating = Boolean(value) && !reducedMotion.matches;
     controls.autoRotate = rotating;
     onRotationChange?.(rotating);
-    needsRender = true;
+    invalidate();
   }
 
   function setCamera(mode) {
@@ -270,7 +283,7 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
     controls.autoRotate = wasRotating;
     if (isolated) frameSelection();
     onCameraChange?.(mode);
-    needsRender = true;
+    invalidate();
   }
 
   function select(id) {
@@ -278,14 +291,14 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
     for (const object of partsById.get(id) ?? []) object.material = selectedMaterial;
     selected = id;
     updateIsolation();
-    needsRender = true;
+    invalidate();
   }
 
   function updateIsolation() {
     for(const {group} of objects) group.visible=!isolated||group.children.some(child=>child.userData.partId===selected);
     aids.visible=!isolated&&amount>.07;
     if(isolated) frameSelection();
-    needsRender=true;
+    invalidate();
   }
 
   function frameSelection() {
@@ -297,7 +310,7 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
     controls.target.copy(center);camera.position.copy(center).add(offset);
     const diameter=Math.max(size.x,size.y,size.z,.025);
     camera.zoom=Math.min(8,Math.max(.85,Math.min(camera.right-camera.left,camera.top-camera.bottom)/(diameter*1.65)));
-    camera.updateProjectionMatrix();controls.update();needsRender=true;
+    camera.updateProjectionMatrix();controls.update();invalidate();
   }
 
   const ray = new THREE.Raycaster();
@@ -338,24 +351,30 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
     positions.setY(0,-.004-.174*amount);
     positions.setY(1,.04+.24*amount);
     positions.needsUpdate = true;
-    guide.computeLineDistances();
+    const distances = guide.geometry.attributes.lineDistance;
+    distances.setX(1, positions.getY(1) - positions.getY(0));
+    distances.needsUpdate = true;
   }
 
   guides.forEach(updateGuide);
 
   function render(time) {
+    animation = null;
     if (!running) return;
-    const delta = previousTime ? Math.min((time - previousTime) / 1000, .05) : 0;
-    // Keep the software-rendered fallback bounded on machines without WebGL.
     if (!webgl && previousPaint && time - previousPaint < 1000 / 24) {
-      animation = requestAnimationFrame(render);
+      scheduleFrame();
       return;
     }
+    const delta = previousTime === 0 ? 0 : Math.min((time - previousTime) / 1000, .06);
     previousTime = time;
     previousPaint = time;
-    const remaining = targetAmount - amount;
-    if (remaining !== 0) {
-      amount = !webgl || reducedMotion.matches || Math.abs(remaining) < .001 ? targetAmount : amount + remaining * (1 - Math.exp(-11 * delta));
+    if (progress !== targetAmount) {
+      // Advance from the current pose, including when the user reverses mid-transition.
+      const step = Math.min(Math.abs(targetAmount - progress), delta / .55);
+      progress = reducedMotion.matches || step === Math.abs(targetAmount - progress)
+        ? targetAmount
+        : progress + Math.sign(targetAmount - progress) * step;
+      amount = THREE.MathUtils.smoothstep(progress, 0, 1);
       for (const {group, position, offset} of objects) group.position.copy(position).addScaledVector(offset, amount);
       aids.visible = !isolated && amount > .07;
       for (const guide of guides) updateGuide(guide);
@@ -364,15 +383,14 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
       needsRender = true;
     }
     if (rotating) {
-      motionStart.elapsed += delta;
-      if (motionStart.elapsed >= 4) setRotation(false);
+      rotationElapsed += delta;
+      if (rotationElapsed >= 4) setRotation(false);
     }
     controls.update(delta);
     if (needsRender) {
       renderer.render(scene, camera);
-      // Label order is based on the final pose. Sorting moving anchors makes
-      // labels jump between columns or rows when parts cross during the reveal.
-      if (onPaint && targetAmount === 1 && amount === targetAmount) {
+      // Measure labels only once the final pose has been drawn.
+      if (onPaint && targetAmount === 1 && progress === targetAmount) {
         onPaint(components.map(({id}) => {
           const object = partsById.get(id)?.[0];
           if (!object) return {x:50,y:50};
@@ -382,20 +400,26 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
       }
       needsRender = false;
     }
-    animation = requestAnimationFrame(render);
+    if (rotating || progress !== targetAmount) scheduleFrame();
+    else {
+      if (animation !== null) cancelAnimationFrame(animation);
+      animation = null;
+      previousTime = 0;
+    }
   }
 
   function updateVisibility() {
     const visible = hostVisible && intersecting && !document.hidden;
     if (visible === running) return;
     running = visible;
+    previousTime = 0;
     if (visible) {
       fit();
-      previousTime = 0;
-      animation = requestAnimationFrame(render);
-    } else {
-      cancelAnimationFrame(animation);
-      previousTime = 0;
+      invalidate();
+    }
+    else {
+      if (animation !== null) cancelAnimationFrame(animation);
+      animation = null;
     }
   }
 
@@ -431,11 +455,11 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
     setExplosion(value) {
       targetAmount = Math.max(0, Math.min(1, value));
       setRotation(false);
-      setCamera('iso');
     },
     dispose() {
       running = false;
-      cancelAnimationFrame(animation);
+      if (animation !== null) cancelAnimationFrame(animation);
+      animation = null;
       resize.disconnect();
       intersection.disconnect();
       document.removeEventListener('visibilitychange', updateVisibility);

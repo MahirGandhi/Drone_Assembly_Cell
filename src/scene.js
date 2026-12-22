@@ -123,6 +123,12 @@ export function createView(host,onAssetStatus=()=>{}) {
   let lastAccess;
   let lastStop;
   let lastTime;
+  let inViewport=true;
+  const visibility=new IntersectionObserver(([entry])=>{
+    inViewport=entry.isIntersecting;
+    if(inViewport) needsRender=true;
+  });
+  visibility.observe(host);
   let cameraMode='top';
   let snapshot;
   let layoutColumns=1;
@@ -879,6 +885,8 @@ export function createView(host,onAssetStatus=()=>{}) {
   }
 
   function animate(cell,now=performance.now()) {
+    // Build the initial scene snapshot before pausing off-screen draws.
+    if(snapshot && (!inViewport || document.hidden)) return;
     if (cameraMode==='plan'||cameraMode==='line') {
       render(now,false);
       return;

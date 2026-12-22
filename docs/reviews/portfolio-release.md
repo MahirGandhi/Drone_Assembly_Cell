@@ -29,3 +29,10 @@
 - The browser preview showed the entry status, readable legend text and no duplicate status bar. The rendered pose changed between screwdriver acquisition and joint approach. The pause held the cell clock and a complete run accepted 16 joints and produced one good frame.
 - The line view now reuses the frame workcell arm animation during captured automatic-work intervals. The frame workcell still parks the robot during operator access. The motion illustrates the modeled operations and has not been checked against physical robot geometry or clearances.
 - All 24 tests and the checked production build passed. Browser verification used SVG, so WebGL smoothness on the user's hardware remains unverified.
+
+## Exploded view stability
+
+- In the desktop WebGL preview, the original layout moved the toggle upward by about 172 px when the parts list opened. After the fix, the viewer and toggle held their positions and the page kept its scroll offset.
+- Reversing the transition in quick succession produced the same 18 distinct callout positions. At a 375 px viewport, the toggle and model held their positions and all 18 callouts appeared.
+- The frame cell still started and paused in WebGL with no application console errors in the observed run. The workcell renderer skips draws while its viewport is off-screen.
+- All 24 tests and the production build passed. Scoped review found no blockers.
