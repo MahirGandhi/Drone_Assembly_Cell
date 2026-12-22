@@ -50,7 +50,7 @@ function profile(parent, points, thickness, finish, holes = []) {
   body.rotation.x = -Math.PI/2;
 }
 
-export function createProductView(host, onSelect, {onExpand, onRotationChange, onCameraChange, onPaint} = {}) {
+export function createProductView(host, onSelect, {onExpand, onRotationChange, onCameraChange, onPaint, onTarget, onAutoplay} = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xeeeae2);
   scene.add(new THREE.HemisphereLight(0xfffbf2,0xb3a79b,2.3));
@@ -80,6 +80,9 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
   let amount = 0;
   let progress = 0;
   let targetAmount = 0;
+  let autoplay = false;
+  let paused = false;
+  let hold = .8;
   let rotating = true;
   let intersecting = true;
   let running = false;
@@ -368,9 +371,17 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
     const delta = previousTime === 0 ? 0 : Math.min((time - previousTime) / 1000, .06);
     previousTime = time;
     previousPaint = time;
-    if (progress !== targetAmount) {
+    if (autoplay && progress === targetAmount) {
+      hold -= delta;
+      if (hold <= 0) {
+        targetAmount = 1 - targetAmount;
+        hold = targetAmount === 1 ? 12 : 1.2;
+        onTarget?.(targetAmount);
+      }
+    }
+    if (!paused && progress !== targetAmount) {
       // Advance from the current pose, including when the user reverses mid-transition.
-      const step = Math.min(Math.abs(targetAmount - progress), delta / .55);
+      const step = Math.min(Math.abs(targetAmount - progress), delta / 2.6);
       progress = reducedMotion.matches || step === Math.abs(targetAmount - progress)
         ? targetAmount
         : progress + Math.sign(targetAmount - progress) * step;
@@ -400,7 +411,7 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
       }
       needsRender = false;
     }
-    if (rotating || progress !== targetAmount) scheduleFrame();
+    if (rotating || autoplay || (!paused && progress !== targetAmount)) scheduleFrame();
     else {
       if (animation !== null) cancelAnimationFrame(animation);
       animation = null;
@@ -437,15 +448,27 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
   intersection.observe(host);
   document.addEventListener('visibilitychange', updateVisibility);
   const motionChange = () => {
-    if (reducedMotion.matches) setRotation(false);
+    if (reducedMotion.matches) {
+      setAutoplay(false);
+      paused = false;
+      targetAmount = 1;
+      onTarget?.(targetAmount);
+      setRotation(false);
+    } else onAutoplay?.(autoplay);
   };
   reducedMotion.addEventListener('change', motionChange);
   fit();
   setCamera('iso');
-  setRotation(!reducedMotion.matches);
+  setRotation(false);
   updateVisibility();
+  function setAutoplay(value) {
+    autoplay = Boolean(value) && !reducedMotion.matches;
+    paused = !autoplay;
+    onAutoplay?.(autoplay);
+    invalidate();
+  }
   return {
-    setCamera, select, setVisible, setRotation,
+    setAutoplay, setCamera, select, setVisible, setRotation,
     setIsolation(value) {
       isolated = Boolean(value) && selected !== null;
       if (isolated) setRotation(false);
@@ -453,6 +476,8 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
       if (!isolated) setCamera('iso');
     },
     setExplosion(value) {
+      setAutoplay(false);
+      paused = false;
       targetAmount = Math.max(0, Math.min(1, value));
       setRotation(false);
     },

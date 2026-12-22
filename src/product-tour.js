@@ -9,6 +9,9 @@ export function initProductTour() {
   const list = document.getElementById('product-parts');
   const callouts = document.getElementById('product-callouts');
   const toggle = document.getElementById('product-toggle');
+  const playback = document.getElementById('product-playback');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let autoplay = false;
   let expanded = false;
   let view;
 
@@ -41,20 +44,32 @@ export function initProductTour() {
     poster.alt = expanded ? 'X500 reference drone with component groups separated' : 'X500 reference drone in assembled configuration';
   }
 
-  function toggleAssembly() {
-    expanded = !expanded;
+  function showPose(exploded, showParts) {
+    expanded = exploded;
     callouts.removeAttribute('data-ready');
     section.dataset.expanded = String(expanded);
-    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.setAttribute('aria-expanded', String(showParts));
     toggle.textContent = expanded ? 'Assemble' : 'Explode view';
-    list.hidden = !expanded;
-    if (!view) updatePoster();
-    view?.setExplosion(expanded ? 1 : 0);
+    list.hidden = !showParts;
+  }
+
+  function toggleAssembly() {
+    showPose(!expanded, !expanded);
+    if (view) view.setExplosion(expanded ? 1 : 0);
+    else updatePoster();
   }
 
   try {
     view = createProductView(host, () => {}, {
       onExpand: toggleAssembly,
+      onTarget(amount) {
+        showPose(amount === 1, amount === 1 || !list.hidden);
+      },
+      onAutoplay(playing) {
+        autoplay = playing;
+        playback.hidden = reducedMotion.matches;
+        playback.textContent = playing ? 'Pause animation' : 'Play animation';
+      },
       onPaint(anchors) {
         const gap = 2700 / Math.max(1,host.clientHeight);
         const sides = [[],[]];
@@ -77,15 +92,25 @@ export function initProductTour() {
       },
     });
     poster.hidden = true;
+    if (reducedMotion.matches) {
+      showPose(true, true);
+      view.setExplosion(1);
+    } else {
+      view.setAutoplay(true);
+    }
+    playback.addEventListener('click', () => view?.setAutoplay(!autoplay));
     host.addEventListener('webglcontextlost', event => {
       event.preventDefault();
       view?.dispose();
       view = undefined;
       updatePoster();
       poster.hidden = false;
+      playback.hidden = true;
       callouts.removeAttribute('data-ready');
     }, {capture:true, once:true});
   } catch (error) {
+    showPose(true, true);
+    updatePoster();
     console.warn('Using the static product view.', error);
   }
   toggle.addEventListener('click', toggleAssembly);

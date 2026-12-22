@@ -36,3 +36,9 @@
 - Reversing the transition in quick succession produced the same 18 distinct callout positions. At a 375 px viewport, the toggle and model held their positions and all 18 callouts appeared.
 - The frame cell still started and paused in WebGL with no application console errors in the observed run. The workcell renderer skips draws while its viewport is off-screen.
 - All 24 tests and the production build passed. Scoped review found no blockers.
+
+## Autoplay and Why page
+
+- The WebGL preview revealed all 18 callouts without a click. The loop returned to the assembled pose and revealed the callouts again. Manual Assemble stopped the loop and closed the parts list.
+- Why displays the five-station route, the fastening pass/fail decision and a zero-based baseline comparison. Re-running the two loading scenarios with three operators and 420 minutes confirmed 111 and 117 accepted assemblies against the 105-unit target.
+- The About dialog now contains two paragraphs on project motivation. All 24 tests and the production build passed.
