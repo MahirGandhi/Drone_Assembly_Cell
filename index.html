@@ -6,7 +6,7 @@
   <div class="brand"><strong>X500 Drone Assembly Line</strong></div>
   <nav class="header-tools" aria-label="Project pages">
     <button id="open-simulator" type="button" aria-current="page">Project</button>
-    <button id="open-basis" type="button" aria-controls="engineering-basis">Why</button>
+    <button id="open-basis" type="button" aria-controls="engineering-basis">How</button>
     <button id="open-about" type="button" aria-haspopup="dialog" aria-controls="about-station">About</button>
   </nav>
 </header>
@@ -24,7 +24,7 @@
         <button class="primary" id="product-toggle" type="button" aria-controls="product-parts" aria-expanded="false">Explode view</button>
         <button id="product-playback" type="button" hidden>Pause animation</button>
       </div>
-      <a href="#station" id="see-line">Open the assembly line</a>
+      <a href="#station" id="see-line">Open production dashboard</a>
       <ol id="product-parts" class="product-parts" aria-label="Drone components" hidden></ol>
     </div>
   </div>
@@ -139,8 +139,26 @@
       <button type="button" id="line-play">Play shift</button>
       <label>Replay speed<select id="line-speed"><option value="15">15×</option><option value="30" selected>30×</option><option value="120">120×</option></select></label>
       <label class="replay-time">Shift time<input id="line-time" type="range" min="0" max="25200" value="0" step="1"></label>
-      <output id="line-clock">0.0 min</output><p id="line-live-counts"></p>
+      <output id="line-clock">0.0 min</output>
     </div>
+    <section class="production-dashboard" id="production-dashboard" aria-labelledby="production-dashboard-title" hidden>
+      <header><div><h2 id="production-dashboard-title">Production dashboard</h2><p>Simulated shift · assumed inputs</p></div><p id="dashboard-scenario"></p></header>
+      <p id="dashboard-stale" hidden>Inputs changed. Recalculate to update the dashboard.</p>
+      <div class="dashboard-layout">
+        <dl class="dashboard-kpis">
+          <div><dt>Accepted at replay time</dt><dd id="dashboard-accepted">—</dd></div>
+          <div><dt>Full-shift forecast / target</dt><dd id="dashboard-forecast">—</dd></div>
+          <div><dt>Work in process now</dt><dd id="dashboard-wip">—</dd></div>
+          <div><dt>Scrapped now</dt><dd id="dashboard-scrap">—</dd></div>
+        </dl>
+        <figure class="dashboard-trend">
+          <figcaption>Good assemblies over the shift</figcaption>
+          <div id="dashboard-trend" aria-hidden="true"></div>
+          <p id="dashboard-trend-summary"></p>
+        </figure>
+      </div>
+      <div class="dashboard-losses"><h3>Blocked transfer by station</h3><p>Full-shift workstation-minutes waiting for downstream space</p><ol id="dashboard-blocked"></ol></div>
+    </section>
     <ol id="line-flow" class="line-flow" aria-label="Assembly sequence"></ol>
     <div class="viewport">
       <div id="scene"></div>
@@ -192,42 +210,30 @@
 </main>
 </div>
 <section id="engineering-basis" class="basis-page" aria-labelledby="basis-title" hidden>
-  <h1 id="basis-title">Why</h1>
-  <p>The simulation connects three engineering decisions about the assembly sequence, quality checks and where to automate.</p>
+  <h1 id="basis-title">How the assembly line was modeled</h1>
 
   <section class="why-example" aria-labelledby="why-route">
-    <h2 id="why-route">The five-station route</h2>
-    <p>Bench checks happen before propeller installation. Finite buffers let the model show where assemblies wait and which stations get blocked.</p>
-    <ol class="why-route">
-      <li><strong>Lower-frame prep</strong><span>Fit rails, landing gear and power hardware</span></li>
-      <li><strong>Frame assembly</strong><span>Seat the arms, route the leads and fasten</span></li>
-      <li><strong>Avionics</strong><span>Mount and connect the electronics</span></li>
-      <li><strong>Bench checks</strong><span>Verify configuration and function</span></li>
-      <li><strong>Final assembly</strong><span>Fit the propellers and inspect</span></li>
-    </ol>
+    <h2 id="why-route">Turn the product into an assembly route</h2>
+    <p>I used the <a href="https://docs.px4.io/main/en/frames_multicopter/holybro_x500v2_pixhawk6c">Holybro / PX4 assembly guide</a> to establish how the parts fit and the reference STEP to locate the 16 frame-joint axes. The line starts with purchased kits and ends at accepted output.</p>
+    <ol id="how-route" class="why-route" aria-label="Assembly order"></ol>
+    <p id="how-shift-inputs"></p>
   </section>
 
-  <section class="why-example" aria-labelledby="why-gate">
-    <h2 id="why-gate">What happens after a fastening check?</h2>
-    <p>The frame needs 16 accepted joint records before it can leave the fixture. A failed rundown or tightening check holds the cell for recovery.</p>
-    <div class="why-decision">
-      <div class="why-question"><strong>Did the joint pass?</strong></div>
-      <dl class="why-branches">
-        <div><dt>Pass</dt><dd>Record the result and advance to the next joint or final check.</dd></div>
-        <div><dt>Fail</dt><dd>Hold the cell. The operator discards the rejected screw, corrects the issue and restarts the joint.</dd></div>
-      </dl>
-    </div>
+  <section class="why-example" aria-labelledby="how-stage">
+    <h2 id="how-stage">Turn each station into a model</h2>
+    <div id="how-stage-detail" class="how-stage-detail"></div>
+    <p><a href="https://github.com/Bernardo-Castilho/SimScript">SimScript</a> schedules work, queues and shared operators in the browser. <a href="https://threejs.org/">Three.js</a> renders the product and workcell, and the replay uses the recorded events to place assemblies and show station states.</p>
   </section>
 
-  <section class="why-example" aria-labelledby="why-output">
-    <h2 id="why-output">Robot loading adds six good assemblies per modeled shift</h2>
-    <p>Both runs use three operators and 420 minutes. Only the frame-cell loading method and its associated work times change.</p>
-    <figure class="why-chart">
-      <figcaption>Good assemblies per shift · dashed line marks the target of 105</figcaption>
-      <div class="why-bar-row"><span>Operator loading</span><div class="why-track" aria-hidden="true"><span style="width:92.5%"></span></div><strong>111</strong></div>
-      <div class="why-bar-row"><span>Robot loading</span><div class="why-track" aria-hidden="true"><span style="width:97.5%"></span></div><strong>117</strong></div>
-      <div class="why-bar-row why-axis" aria-hidden="true"><span></span><div><span>0</span><span>120</span></div></div>
-    </figure>
+  <section class="why-example" aria-labelledby="how-trace-title">
+    <h2 id="how-trace-title">Follow one assembly through a full buffer</h2>
+    <div id="how-trace">Calculating the baseline example.</div>
+  </section>
+
+  <section class="why-example" aria-labelledby="how-result-title">
+    <h2 id="how-result-title">Read the shift results</h2>
+    <p>Throughput is accepted assemblies divided by shift hours. End-of-shift WIP is admissions minus accepted assemblies and scrap.</p>
+    <button id="how-dashboard" type="button" class="primary">Open production dashboard</button>
   </section>
 
   <details class="engineering-status">

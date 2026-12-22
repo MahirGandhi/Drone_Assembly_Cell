@@ -1,10 +1,11 @@
 import {defaultLineInputs,lineStages,studyLine,lineSnapshot,designMetrics} from './line-model.js';
 import './line-study.css';
+import {dashboardScenario,dashboardReplay} from './production-dashboard.js';
 
 const byId=id=>document.getElementById(id);
 const n=value=>Number(value).toFixed(1);
 const names={working:'Working',rework:'Repair and recheck','scrap-handling':'Scrap handling','staff-wait':'Waiting for operator',blocked:'Blocked',repair:'Equipment repair','repair-wait':'Waiting for technician','planned-stop':'Scheduled pause',idle:'Awaiting input'};
-export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) {
+export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},onBaseline=()=>{}}) {
   const form=byId('line-form'),initial=defaultLineInputs();
   let baseline,study,suggestion,playing=false,time=0,last=performance.now(),lastUI=0,busy=false,stale=true;
   const stationNames=['Lower-frame prep','Frame assembly','Avionics installation','Bench test','Final assembly & inspection'];
@@ -103,6 +104,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
     byId('line-result-state').textContent=study?'Previous calculation: '+message:message;
     byId('line-result-state').dataset.stale='true';
     byId('line-results').dataset.stale=String(Boolean(study));
+    byId('dashboard-stale').hidden=!study;
     byId('line-results').classList.toggle('is-stale',Boolean(study));
     byId('line-study').querySelector('.evidence-tag').textContent='Inputs changed · calculate again';
   }
@@ -110,8 +112,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
     if(!study) return;
     const snapshot=lineSnapshot(study.nominal,time);
     byId('line-time').value=time;byId('line-clock').textContent=n(time/60)+' min simulated';
-    const counts=`${snapshot.good} accepted · ${snapshot.scrap} scrapped · ${snapshot.wip} in process`;
-    byId('line-live-counts').textContent=counts;
+    dashboardReplay(snapshot,study.input.seconds);
     snapshot.stations.forEach((stage,index)=>{
       const button=flowButtons[index],states=[...new Set(stage.units.map(unit=>names[unit.state]??unit.state))];
       button.querySelector('.flow-resources').textContent=`${stage.units.length} workstation${stage.units.length===1?'':'s'}`;
@@ -161,6 +162,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
     byId('line-study').querySelector('.evidence-tag').textContent='Simulation · assumed inputs';
     byId('line-result-state').dataset.stale='false';
     byId('line-result-state').textContent='Calculation complete. The forecast covers the full shift; replay clock shows its current position.';
+    dashboardScenario(study);
     onLayout(study);update();
   }
   async function calculate(search=false,focus=true) {
@@ -190,7 +192,10 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{}}) 
         return;
       }
       study=result;
-      baseline??=result;
+      if (!baseline) {
+        baseline=result;
+        onBaseline(baseline);
+      }
       time=0;
       stale=false;
       display();

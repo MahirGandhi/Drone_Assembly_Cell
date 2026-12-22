@@ -42,3 +42,10 @@
 - The WebGL preview revealed all 18 callouts without a click. The loop returned to the assembled pose and revealed the callouts again. Manual Assemble stopped the loop and closed the parts list.
 - Why displays the five-station route, the fastening pass/fail decision and a zero-based baseline comparison. Re-running the two loading scenarios with three operators and 420 minutes confirmed 111 and 117 accepted assemblies against the 105-unit target.
 - The About dialog now contains two paragraphs on project motivation. All 24 tests and the production build passed.
+
+## Direct component labels, How and production dashboard
+
+- The automatic reveal stages separation over 1.55 seconds and holds the exploded pose. Seven labeled groups show where the main parts enter the assembly route. The WebGL desktop preview rendered directly attached callouts.
+- How connects the reference design to the station route, modeled labor and equipment time, and discrete events. The default trace follows assembly 5. Its completed kit blocks prep for 141.2 seconds before the frame buffer can accept it.
+- The production dashboard separates replay counts from the full-shift forecast and shows cumulative accepted assemblies against target pace. Blocked transfer is reported in workstation-minutes per station for the full nominal shift. [GSK’s published AnyLogic case study](https://www.anylogic.com/resources/case-studies/manufacturing-decision-support-for-new-pharma-facility/) informed station-level line-loss reporting.
+- Browser checks reached 111 accepted assemblies at 420 minutes against a target of 105. Entering 130 raised an input-change notice, and recalculation replaced the forecast comparison with 111 against 130. The scoped review confirmed the trace and identified keyboard focus and chart line styling fixes.

@@ -6,7 +6,7 @@ import {initProductTour} from './product-tour.js';
 import asset from '../data/asset-manifest.json';
 import {checkSupplyPlacement,supplyPositions} from './supply-layout.js';
 import {initLineStudy} from './line-study.js';
-import {initPages} from './pages.js';
+import {initPages,renderHowBaseline} from './pages.js';
 import './usability.css';
 
 const byId=id=>document.getElementById(id);
@@ -368,6 +368,7 @@ lineStudy=initLineStudy({
   onState:(state,playing,rate)=>view?.setLineState(state,playing,rate),
   onFocus:()=>{if(cameraKey!=='line')selectCamera('line');},
   onStationFocus:index=>view?.focusLineStage(index),
+  onBaseline:renderHowBaseline,
 });
 view?.setStationSelection(index=>lineStudy.selectStation(index));
 byId('workspace-cell').onclick=()=>selectCamera(liveCamera);
@@ -381,9 +382,18 @@ byId('watch-cell').onclick=()=>{
   refresh();
   byId('station').focus({preventScroll:true});
 };
-byId('see-line').addEventListener('click',()=>lineStudy.focus());
+function openDashboard() {
+  lineStudy.focus();
+  const station = byId('station');
+  station.focus({preventScroll:true});
+  station.scrollIntoView({block:'start'});
+}
+byId('see-line').addEventListener('click',event=>{
+  event.preventDefault();
+  openDashboard();
+});
 byId('workspace-line').onclick=()=>lineStudy.focus();
 byId('line-camera').onclick=()=>{lineStudy.focus();view?.setCamera('line');};
-pages=initPages({onLeaveSimulator(){lineStudy.pause();shiftPlaying=false;byId('shift-play').textContent='Play shift';if(['running','waiting'].includes(cell.status)){cell.stop();refresh();}}});
+pages=initPages({onOpenDashboard:openDashboard,onLeaveSimulator(){lineStudy.pause();shiftPlaying=false;byId('shift-play').textContent='Play shift';if(['running','waiting'].includes(cell.status)){cell.stop();refresh();}}});
 selectCamera('line');
 lineStudy.calculate(false,false);

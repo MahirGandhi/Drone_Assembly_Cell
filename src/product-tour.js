@@ -1,6 +1,16 @@
-import {components} from './product.js';
 import {createProductView} from './product-view.js';
 import './product-tour.css';
+
+// Group the visible hardware by the station that installs it.
+const labels = [
+  {id:'screws', name:'Frame fasteners', station:'Frame assembly', side:'left'},
+  {id:'props', name:'Propellers', station:'Final assembly', side:'left'},
+  {id:'tubes', name:'Motor and arm modules', station:'Frame assembly', side:'left'},
+  {id:'power', name:'Power board', station:'Lower-frame prep', side:'left'},
+  {id:'controller', name:'Flight controller', station:'Avionics', side:'right'},
+  {id:'top', name:'Frame plates', station:'Frame assembly', side:'right'},
+  {id:'landing', name:'Landing gear', station:'Lower-frame prep', side:'right'},
+];
 
 export function initProductTour() {
   const section = document.getElementById('product-tour');
@@ -10,51 +20,50 @@ export function initProductTour() {
   const callouts = document.getElementById('product-callouts');
   const toggle = document.getElementById('product-toggle');
   const playback = document.getElementById('product-playback');
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let autoplay = false;
   let expanded = false;
   let view;
 
-  const leaders = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const leaders = document.createElementNS(svgNS, 'svg');
   leaders.setAttribute('viewBox', '0 0 100 100');
   leaders.setAttribute('preserveAspectRatio', 'none');
   callouts.append(leaders);
-  const markers = components.map((part, index) => {
+  const markers = labels.map(({name, station, side}) => {
     const row = document.createElement('li');
-    const number = document.createElement('span');
-    number.className = 'part-number';
-    number.textContent = index + 1;
-    const detail = document.createElement('div');
-    const name = document.createElement('strong');
-    name.textContent = part.name + ' ×' + part.quantity;
-    const purpose = document.createElement('p');
-    purpose.textContent = part.purpose;
-    detail.append(name, purpose);
-    row.append(number, detail);
+    row.className = 'product-part-label';
+    const title = document.createElement('strong');
+    title.textContent = name;
+    const detail = document.createElement('small');
+    detail.textContent = station;
+    row.append(title, detail);
     list.append(row);
-    const marker = number.cloneNode(true);
-    const leader = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    const marker = document.createElement('div');
+    marker.className = row.className;
+    marker.dataset.side = side;
+    marker.append(title.cloneNode(true), detail.cloneNode(true));
+    const leader = document.createElementNS(svgNS, 'polyline');
     leaders.append(leader);
     callouts.append(marker);
     return {marker, leader};
   });
 
-  function updatePoster() {
-    poster.src = expanded ? '/models/x500-exploded.webp' : '/models/x500-assembled.webp';
-    poster.alt = expanded ? 'X500 reference drone with component groups separated' : 'X500 reference drone in assembled configuration';
+  function showPose(value) {
+    expanded = value;
+    callouts.removeAttribute('data-ready');
+    section.dataset.expanded = String(value);
+    toggle.setAttribute('aria-expanded', String(value));
+    toggle.textContent = value ? 'Assemble' : 'Explode view';
+    list.hidden = !value;
   }
 
-  function showPose(exploded, showParts) {
-    expanded = exploded;
-    callouts.removeAttribute('data-ready');
-    section.dataset.expanded = String(expanded);
-    toggle.setAttribute('aria-expanded', String(showParts));
-    toggle.textContent = expanded ? 'Assemble' : 'Explode view';
-    list.hidden = !showParts;
+  function updatePoster() {
+    poster.src = expanded ? '/models/x500-exploded.webp' : '/models/x500-assembled.webp';
+    poster.alt = expanded ? 'X500 with component groups separated' : 'Assembled X500 reference drone';
   }
 
   function toggleAssembly() {
-    showPose(!expanded, !expanded);
+    showPose(!expanded);
     if (view) view.setExplosion(expanded ? 1 : 0);
     else updatePoster();
   }
@@ -62,56 +71,54 @@ export function initProductTour() {
   try {
     view = createProductView(host, () => {}, {
       onExpand: toggleAssembly,
-      onTarget(amount) {
-        showPose(amount === 1, amount === 1 || !list.hidden);
-      },
-      onAutoplay(playing) {
+      onTarget: amount => showPose(amount === 1),
+      onAutoplay(playing, finished) {
         autoplay = playing;
-        playback.hidden = reducedMotion.matches;
-        playback.textContent = playing ? 'Pause animation' : 'Play animation';
+        const hidePlayback = finished || matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (hidePlayback && document.activeElement === playback) toggle.focus({preventScroll:true});
+        playback.hidden = hidePlayback;
+        playback.textContent = playing ? 'Pause reveal' : 'Resume reveal';
       },
+      calloutParts: labels,
       onPaint(anchors) {
-        const gap = 2700 / Math.max(1,host.clientHeight);
-        const sides = [[],[]];
-        const order = anchors.map((anchor,index)=>({...anchor,index})).sort((a,b)=>a.x-b.x);
-        order.forEach((point,index)=>sides[index<Math.ceil(order.length/2)?0:1].push(point));
-        sides.forEach((side,index)=>{
-          const x=index===0?7:93;
-          side.sort((a,b)=>a.y-b.y);
-          const rowGap=Math.min(gap, 90 / Math.max(1,side.length-1));
-          const positions=side.map((point,i)=>Math.min(95-(side.length-1-i)*rowGap,Math.max(i?0:5,point.y)));
-          for(let i=1;i<positions.length;i++) positions[i]=Math.max(positions[i],positions[i-1]+rowGap);
-          side.forEach((point,i)=>{
-            const {marker,leader}=markers[point.index];
-            marker.style.left=x+'%';
-            marker.style.top=positions[i]+'%';
-            for(const [key,value] of Object.entries({x1:point.x,y1:point.y,x2:x,y2:positions[i]})) leader.setAttribute(key,value);
+        for (const side of ['left','right']) {
+          const rows = anchors.map((point,index) => ({...point,index}))
+            .filter(point => labels[point.index].side === side).sort((a,b) => a.y - b.y);
+          const gap = 62 / Math.max(1, host.clientHeight) * 100;
+          let previous = 10 - gap;
+          rows.forEach((point,index) => {
+            const y = Math.max(previous + gap, Math.min(90 - gap * (rows.length - 1 - index), point.y));
+            const x = side === 'left' ? 20 : 80;
+            const elbow = side === 'left' ? 23 : 77;
+            const {marker,leader} = markers[point.index];
+            marker.style.top = y + '%';
+            leader.setAttribute('points', x+','+y+' '+elbow+','+y+' '+point.x+','+point.y);
+            previous = y;
           });
-        });
-        callouts.toggleAttribute('data-ready', true);
+        }
+        callouts.setAttribute('data-ready','');
       },
     });
+    host.dataset.live = "true";
     poster.hidden = true;
-    if (reducedMotion.matches) {
-      showPose(true, true);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      showPose(true);
       view.setExplosion(1);
-    } else {
-      view.setAutoplay(true);
-    }
+    } else view.setAutoplay(true);
     playback.addEventListener('click', () => view?.setAutoplay(!autoplay));
     host.addEventListener('webglcontextlost', event => {
       event.preventDefault();
       view?.dispose();
       view = undefined;
+      delete host.dataset.live;
+      showPose(true);
       updatePoster();
       poster.hidden = false;
       playback.hidden = true;
-      callouts.removeAttribute('data-ready');
     }, {capture:true, once:true});
-  } catch (error) {
-    showPose(true, true);
+  } catch {
+    showPose(true);
     updatePoster();
-    console.warn('Using the static product view.', error);
   }
   toggle.addEventListener('click', toggleAssembly);
 }

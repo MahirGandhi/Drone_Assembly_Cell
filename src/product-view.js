@@ -50,7 +50,7 @@ function profile(parent, points, thickness, finish, holes = []) {
   body.rotation.x = -Math.PI/2;
 }
 
-export function createProductView(host, onSelect, {onExpand, onRotationChange, onCameraChange, onPaint, onTarget, onAutoplay} = {}) {
+export function createProductView(host, onSelect, {onExpand, onRotationChange, onCameraChange, onPaint, onTarget, onAutoplay, calloutParts = []} = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xeeeae2);
   scene.add(new THREE.HemisphereLight(0xfffbf2,0xb3a79b,2.3));
@@ -82,7 +82,9 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
   let targetAmount = 0;
   let autoplay = false;
   let paused = false;
-  let hold = .8;
+  let hold = .18;
+  const looseHardware = new Set(['gps','radio','controller','screws','props']);
+  const frameStack = new Set(['top','base','nuts','power','rails','landing','batteryDeck','deck']);
   let rotating = true;
   let intersecting = true;
   let running = false;
@@ -117,7 +119,7 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
         partsById.get(id).push(object);
       }
     });
-    objects.push({group,position,offset});
+    objects.push({id,group,position,offset});
     group.position.copy(position).addScaledVector(offset,amount);
     scene.add(group);
   }
@@ -374,19 +376,27 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
     if (autoplay && progress === targetAmount) {
       hold -= delta;
       if (hold <= 0) {
-        targetAmount = 1 - targetAmount;
-        hold = targetAmount === 1 ? 12 : 1.2;
+        targetAmount = 1;
         onTarget?.(targetAmount);
       }
     }
     if (!paused && progress !== targetAmount) {
       // Advance from the current pose, including when the user reverses mid-transition.
-      const step = Math.min(Math.abs(targetAmount - progress), delta / 2.6);
+      const step = Math.min(Math.abs(targetAmount - progress), delta / 1.55);
       progress = reducedMotion.matches || step === Math.abs(targetAmount - progress)
         ? targetAmount
         : progress + Math.sign(targetAmount - progress) * step;
       amount = THREE.MathUtils.smoothstep(progress, 0, 1);
-      for (const {group, position, offset} of objects) group.position.copy(position).addScaledVector(offset, amount);
+      for (const {id, group, position, offset} of objects) {
+        const travel = looseHardware.has(id) ? THREE.MathUtils.smootherstep(progress,0,.64)
+          : frameStack.has(id) ? THREE.MathUtils.smootherstep(progress,.19,.85)
+          : THREE.MathUtils.smootherstep(progress,.42,1);
+        group.position.copy(position).addScaledVector(offset,travel);
+      }
+      if (autoplay && progress === 1) {
+        autoplay = false;
+        onAutoplay?.(false,true);
+      }
       aids.visible = !isolated && amount > .07;
       for (const guide of guides) updateGuide(guide);
       updateFrustum();
@@ -402,11 +412,13 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
       renderer.render(scene, camera);
       // Measure labels only once the final pose has been drawn.
       if (onPaint && targetAmount === 1 && progress === targetAmount) {
-        onPaint(components.map(({id}) => {
-          const object = partsById.get(id)?.[0];
-          if (!object) return {x:50,y:50};
-          object.getWorldPosition(labelPosition).project(camera);
-          return {x:(labelPosition.x + 1) * 50,y:(1 - labelPosition.y) * 50};
+        onPaint(calloutParts.map(({id,side}) => {
+          const anchors = objects.filter(part => part.id === id).map(({group}) => {
+            group.getWorldPosition(labelPosition).project(camera);
+            return {x:(labelPosition.x + 1) * 50,y:(1 - labelPosition.y) * 50};
+          });
+          anchors.sort((a,b) => side === 'left' ? a.x-b.x : b.x-a.x);
+          return anchors[0] ?? {x:50,y:50};
         }));
       }
       needsRender = false;
@@ -454,7 +466,7 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
       targetAmount = 1;
       onTarget?.(targetAmount);
       setRotation(false);
-    } else onAutoplay?.(autoplay);
+    } else onAutoplay?.(autoplay,!paused && !autoplay);
   };
   reducedMotion.addEventListener('change', motionChange);
   fit();
@@ -464,7 +476,7 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
   function setAutoplay(value) {
     autoplay = Boolean(value) && !reducedMotion.matches;
     paused = !autoplay;
-    onAutoplay?.(autoplay);
+    onAutoplay?.(autoplay,progress === 1);
     invalidate();
   }
   return {
@@ -476,7 +488,8 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
       if (!isolated) setCamera('iso');
     },
     setExplosion(value) {
-      setAutoplay(false);
+      autoplay = false;
+      onAutoplay?.(false,true);
       paused = false;
       targetAmount = Math.max(0, Math.min(1, value));
       setRotation(false);

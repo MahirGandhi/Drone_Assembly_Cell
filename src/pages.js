@@ -29,7 +29,7 @@ function renderComponentProcess() {
   document.getElementById('component-process').innerHTML = '<table><thead><tr><th scope="col">Incoming part or subassembly</th><th scope="col">Assembly operation</th><th scope="col">Quality requirement</th><th scope="col">Proposed check</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>';
 }
 
-export function initPages({onLeaveSimulator}) {
+export function initPages({onLeaveSimulator,onOpenDashboard}) {
   const simulator = document.getElementById('simulator-page');
   const basis = document.getElementById('engineering-basis');
   renderComponentProcess();
@@ -52,4 +52,69 @@ export function initPages({onLeaveSimulator}) {
   document.getElementById('open-simulator').onclick = () => show('simulator');
   document.getElementById('open-basis').onclick = () => show('basis');
   document.getElementById('basis-back').onclick = () => show('simulator');
+  document.getElementById('how-dashboard').onclick = () => {
+    show('simulator');
+    onOpenDashboard();
+  };
+}
+
+const stationNotes = [
+  ['Fit rails, landing gear and power hardware before closing the frame.', 'An operator is needed for the entire operation. A completed kit holds the prep station if the frame buffer is full.'],
+  ['Locate the plates and arm modules from the reference STEP. The workcell requires a recorded acceptance at all 16 joints before unload.', 'The operator and automatic phases follow the modeled cell sequence. SimScript takes an operator only for the operator phases. Joint-level fault recovery is demonstrated in the workcell.'],
+  ['Mount the controller and connect the electronics before bench checks.', 'The assembly occupies the workstation and a shared operator for the full installation.'],
+  ['Check configuration and function before installing propellers.', 'An operator sets up the test, then returns to the shared pool while the test finishes.'],
+  ['Fit propellers and check retention before accepting the assembly.', 'An operator completes the full operation. An accepted assembly uses an output position until the next collection.'],
+];
+
+export function renderHowBaseline({input,nominal}) {
+  const route = document.getElementById('how-route');
+  const detail = document.getElementById('how-stage-detail');
+  const buttons = input.stages.map((stage,index) => {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    const name = document.createElement('strong');
+    name.textContent = stage.name;
+    const duration = document.createElement('span');
+    duration.textContent = stage.seconds+' s assumed cycle';
+    button.append(name,duration);
+    button.onclick = () => selectStation(index);
+    row.append(button);
+    route.append(row);
+    return button;
+  });
+  function selectStation(index) {
+    buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)));
+    const stage = input.stages[index];
+    const [evidence,rule] = stationNotes[index];
+    const machine = +(stage.seconds-stage.touch).toFixed(1);
+    detail.innerHTML = `<div><h3>Assembly requirement</h3><p>${evidence}</p></div>
+      <div><h3>Assumed work time</h3><p>${stage.seconds} s total = ${stage.touch} s operator + ${machine} s other work</p></div>
+      <div><h3>Model rule</h3><p>${rule}</p></div>`;
+  }
+  selectStation(1);
+  document.getElementById('how-shift-inputs').textContent = input.seconds/60+' min · '+input.operators+' shared operators · '+input.buffer+' waiting positions per station · kits offered every '+input.arrival+' s';
+
+  const trace = document.getElementById('how-trace');
+  const blocked = nominal.events.find(event=>event.stage===0 && event.kind==='blocked');
+  const part = blocked && nominal.parts.find(item=>item.id===blocked.job);
+  const prep = part && nominal.events.find(event=>event.job===part.id && event.stage===0 && event.kind==='working');
+  const frameWork = part && nominal.events.filter(event=>event.job===part.id && event.stage===1 && event.kind==='working');
+  if (!prep || !frameWork?.length) {
+    trace.textContent = 'The baseline did not record an assembly completing this sequence.';
+    return;
+  }
+  const first = frameWork[0], last = frameWork.at(-1);
+  const segments = [
+    ['Prep',prep.start,prep.end,'work'],
+    ['Blocked at prep',blocked.start,blocked.end,'blocked'],
+    ['Waiting in frame buffer',blocked.end,first.start,'waiting'],
+    ['Frame assembly',first.start,last.end,'work'],
+  ];
+  const time = value => Number(value.toFixed(1));
+  const total = last.end-prep.start;
+  trace.innerHTML = `<p>Assembly ${part.id} · operator-loading baseline</p>
+    <ol class="how-trace">${segments.map(([label,start,end,kind])=>
+      `<li style="--fraction:${100*(end-start)/total}%;" data-kind="${kind}"><strong>${label}</strong><span>${time(start)}–${time(end)} s</span></li>`
+    ).join('')}</ol><p>Prep stays blocked for ${time(blocked.end-blocked.start)} s until a frame-buffer position opens.</p>`;
 }
