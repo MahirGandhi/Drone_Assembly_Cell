@@ -88,7 +88,7 @@
       </div>
     </details>
     <section class="line-study" id="line-study" aria-labelledby="line-title">
-      <div class="line-heading"><div><h2 id="line-title">Design the assembly line</h2><p>Set a production target, then check whether the line can meet it.</p></div><span class="evidence-tag">Planning assumptions</span></div>
+      <div class="line-heading"><div><h2 id="line-title">Design the assembly line</h2></div><span class="evidence-tag">Planning assumptions</span></div>
       <form id="line-form">
         <div class="line-primary-fields">
           <label>Required good units per shift<input name="target" type="number" min="1" max="2000" value="105" required></label>
@@ -131,15 +131,33 @@
         <button data-camera-scope="cell" id="iso" aria-pressed="true">Isometric</button>
         <button data-camera-scope="cell" id="focus" aria-pressed="false">Fixture</button>
         <button data-camera-scope="cell" id="plan" aria-pressed="false">Shift layout</button>
-        <button id="watch-cell" type="button" hidden>Watch a frame cycle</button>
+        <button id="watch-cell" type="button" hidden>Follow frame assembly</button>
         <button id="line-camera" aria-pressed="true">Reset line view</button>
       </div>
     </div>
     <div class="line-playback" id="line-playback" hidden>
       <button type="button" id="line-play">Play shift</button>
-      <label>Replay speed<select id="line-speed"><option value="15">15×</option><option value="30" selected>30×</option><option value="120">120×</option></select></label>
+      <button type="button" id="line-step" hidden>Next operation</button>
+      <label>Replay speed<select id="line-speed"><option value="1">1×</option><option value="15">15×</option><option value="30" selected>30×</option><option value="120">120×</option></select></label>
       <label class="replay-time">Shift time<input id="line-time" type="range" min="0" max="25200" value="0" step="1"></label>
       <output id="line-clock">0.0 min</output>
+    </div>
+    <div id="line-proposal" class="line-proposal" hidden>
+      <p id="layout-suggestion" role="status"></p>
+      <div class="proposal-actions"><button id="preview-layout" type="button" aria-pressed="false">Show proposed layout</button><button type="button" id="apply-layout" class="primary">Use this layout</button></div>
+    </div>
+    <div class="factory-grid">
+    <div class="viewport">
+      <div id="scene"></div>
+      <div id="scene-stations" aria-label="Workstations on the floor"></div>
+      <div id="frame-replay-readout" hidden><strong id="frame-replay-job"></strong><span id="frame-replay-operation"></span></div>
+      <div id="scene-readout" hidden><strong id="scene-step"></strong><span id="scene-feedback"></span></div>
+      <div class="station-bottom">
+        <div id="part-guide" hidden><div><strong id="guide-part"></strong><p id="guide-operation"></p></div><button id="clear-guide" type="button" aria-label="Clear component highlight">×</button></div>
+        <div id="shift-layout-details" class="shift-layout-details" hidden><strong id="layout-title"></strong><p id="layout-output"></p><ol id="layout-bays" aria-label="Modeled output by cell"></ol></div>
+        <div id="asset-status" class="asset-status" role="status">Loading supply crate…</div>
+        <div class="legend" id="station-legend"><span><i></i> Cell boundary</span><span><i></i> Joint accepted</span><span><i></i> Joint pending</span><span><i></i> Active work</span></div>
+      </div>
     </div>
     <section class="production-dashboard" id="production-dashboard" aria-labelledby="production-dashboard-title" hidden>
       <header><div><h2 id="production-dashboard-title">Production dashboard</h2><p>Simulated shift · assumed inputs</p></div><p id="dashboard-scenario"></p></header>
@@ -157,20 +175,11 @@
           <p id="dashboard-trend-summary"></p>
         </figure>
       </div>
-      <div class="dashboard-losses"><h3>Blocked transfer by station</h3><p>Full-shift workstation-minutes waiting for downstream space</p><ol id="dashboard-blocked"></ol></div>
+      <p id="dashboard-buffer"></p>
     </section>
-    <ol id="line-flow" class="line-flow" aria-label="Assembly sequence"></ol>
-    <div class="viewport">
-      <div id="scene"></div>
-      <div id="scene-stations" aria-label="Workstations on the floor"></div>
-      <div id="scene-readout" hidden><strong id="scene-step"></strong><span id="scene-feedback"></span></div>
-      <div class="station-bottom">
-        <div id="part-guide" hidden><div><strong id="guide-part"></strong><p id="guide-operation"></p></div><button id="clear-guide" type="button" aria-label="Clear component highlight">×</button></div>
-        <div id="shift-layout-details" class="shift-layout-details" hidden><strong id="layout-title"></strong><p id="layout-output"></p><ol id="layout-bays" aria-label="Modeled output by cell"></ol></div>
-        <div id="asset-status" class="asset-status" role="status">Loading supply crate…</div>
-        <div class="legend" id="station-legend"><span><i></i> Cell boundary</span><span><i></i> Joint accepted</span><span><i></i> Joint pending</span><span><i></i> Active work</span></div>
-      </div>
     </div>
+    <ol id="line-flow" class="line-flow" aria-label="Assembly sequence"></ol>
+    <p id="line-transfer-note">The line replay shows station and buffer locations. Travel between stations is instantaneous in the model.</p>
   </section>
 
   <aside class="panel cell-monitor" aria-label="Run monitor">
@@ -202,10 +211,11 @@
   <section class="capacity-results" id="line-comparison" aria-labelledby="line-comparison-title">
     <h2 id="line-comparison-title">Shift comparison</h2>
     <div id="line-results" aria-live="polite"></div>
-    <div id="layout-suggestion" hidden></div>
-    <button type="button" id="apply-layout" hidden>Use this layout</button>
     <button type="button" id="line-export" disabled>Download comparison</button>
-    <details id="line-run-details"><summary>Run details</summary><div id="line-analysis"></div></details>
+    <details id="line-run-details"><summary>Run details</summary>
+      <section class="dashboard-losses"><h3>Blocked transfer by station</h3><p>Full-shift workstation-minutes waiting for downstream space</p><ol id="dashboard-blocked"></ol></section>
+      <div id="line-analysis"></div>
+    </details>
   </section>
 </main>
 </div>
@@ -213,26 +223,46 @@
   <h1 id="basis-title">How the assembly line was modeled</h1>
 
   <section class="why-example" aria-labelledby="why-route">
-    <h2 id="why-route">Turn the product into an assembly route</h2>
-    <p>I used the <a href="https://docs.px4.io/main/en/frames_multicopter/holybro_x500v2_pixhawk6c">Holybro / PX4 assembly guide</a> to establish how the parts fit and the reference STEP to locate the 16 frame-joint axes. The line starts with purchased kits and ends at accepted output.</p>
-    <ol id="how-route" class="why-route" aria-label="Assembly order"></ol>
-    <p id="how-shift-inputs"></p>
+    <h2 id="why-route">From purchased parts to accepted assemblies</h2>
+    <p>The Holybro assembly guide establishes how the parts fit. I used the reference STEP to locate 16 frame-joint axes and built a proposed fixture and assembly sequence around them.</p>
+    <p class="how-sources"><a href="https://docs.px4.io/main/en/frames_multicopter/holybro_x500v2_pixhawk6c">Holybro assembly guide</a><a href="https://github.com/MahirGandhi/Drone_Assembly_Cell/blob/main/docs/engineering/reference-geometry.md">CAD source and measurements</a></p>
+    <figure class="process-flow">
+      <figcaption>Material flow · operator-loading baseline</figcaption>
+      <ol id="how-route" class="why-route" aria-label="Assembly order"></ol>
+      <p id="how-shift-inputs"></p>
+    </figure>
+    <details class="how-station-note"><summary>Selected station details</summary><div id="how-stage-detail" class="how-stage-detail"></div></details>
   </section>
 
   <section class="why-example" aria-labelledby="how-stage">
-    <h2 id="how-stage">Turn each station into a model</h2>
-    <div id="how-stage-detail" class="how-stage-detail"></div>
-    <p><a href="https://github.com/Bernardo-Castilho/SimScript">SimScript</a> schedules work, queues and shared operators in the browser. <a href="https://threejs.org/">Three.js</a> renders the product and workcell, and the replay uses the recorded events to place assemblies and show station states.</p>
+    <h2 id="how-stage">Timed operations at the frame cell</h2>
+    <p>Each duration comes from the modeled recipe and is an engineering assumption. The other stations use estimated total work times.</p>
+    <div id="how-recipe" class="how-recipe"></div>
+    <div class="how-quality-flow">
+      <div class="quality-point">All 16 joint records accepted?</div>
+      <ul>
+        <li><strong>Yes →</strong> Release the frame to output.</li>
+        <li><strong>No →</strong> Hold, recover, and retry the affected step.</li>
+      </ul>
+    </div>
   </section>
 
   <section class="why-example" aria-labelledby="how-trace-title">
-    <h2 id="how-trace-title">Follow one assembly through a full buffer</h2>
+    <h2 id="how-trace-title">From operation times to a shift</h2>
+    <div class="how-engine">
+      <div><h3>Schedule work</h3><p>SimScript assigns stations and shared operators, tracks finite buffers, and resumes interrupted work after repair. The shift uses station-level failure and rework probabilities.</p></div>
+      <div><h3>Replay the events</h3><p>Three.js places each assembly at its recorded location. The frame close-up maps elapsed shift time back to the recipe to show the operator and robot work.</p></div>
+    </div>
+    <p class="how-sources"><a href="https://github.com/Bernardo-Castilho/SimScript">SimScript</a><a href="https://threejs.org/">Three.js</a></p>
+    <h3>What a full buffer looks like</h3>
     <div id="how-trace">Calculating the baseline example.</div>
   </section>
 
   <section class="why-example" aria-labelledby="how-result-title">
-    <h2 id="how-result-title">Read the shift results</h2>
-    <p>Throughput is accepted assemblies divided by shift hours. End-of-shift WIP is admissions minus accepted assemblies and scrap.</p>
+    <h2 id="how-result-title">How loading changes shift output</h2>
+    <p id="how-results-context"></p>
+    <div id="how-results"></div>
+    <p id="how-metrics"></p>
     <button id="how-dashboard" type="button" class="primary">Open production dashboard</button>
   </section>
 

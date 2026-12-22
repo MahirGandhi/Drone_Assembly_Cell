@@ -358,35 +358,32 @@ function frame() {
     }
     lastRefresh=now;
   }
-  view?.animate(cell,now);
+  view?.animate(cameraKey==='line'?lineStudy?.frame()??cell:cell,now,lineStudy?.time());
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 lineStudy=initLineStudy({
-  onLayout:study=>view?.setLineLayout(study.input),
-  onState:(state,playing,rate)=>view?.setLineState(state,playing,rate),
+  onLayout:(study,previousCounts)=>view?.setLineLayout(study.input,previousCounts),
+  onState:state=>view?.setLineState(state),
+  onFrameView(active){
+    view?.setCamera(active?'iso':'line');
+    byId('camera-label').textContent=active?'Frame assembly':'Assembly line';
+  },
   onFocus:()=>{if(cameraKey!=='line')selectCamera('line');},
   onStationFocus:index=>view?.focusLineStage(index),
   onBaseline:renderHowBaseline,
 });
 view?.setStationSelection(index=>lineStudy.selectStation(index));
-byId('workspace-cell').onclick=()=>selectCamera(liveCamera);
-byId('watch-cell').onclick=()=>{
-  const mode=lineStudy.selectedLoading();
-  byId('mode').value=mode?'auto':'manual';
-  reset();
-  selectCamera('iso');
-  guidedCamera=true;
-  cell.start();
-  refresh();
-  byId('station').focus({preventScroll:true});
+byId('workspace-cell').onclick=()=>{
+  lineStudy.closeFrame();
+  selectCamera(liveCamera);
 };
 function openDashboard() {
   lineStudy.focus();
   const station = byId('station');
   station.focus({preventScroll:true});
-  station.scrollIntoView({block:'start'});
+  station.scrollIntoView({block:'start',behavior:'instant'});
 }
 byId('see-line').addEventListener('click',event=>{
   event.preventDefault();

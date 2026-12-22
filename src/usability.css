@@ -417,3 +417,68 @@ body[data-workspace=cell] .production-dashboard { display:none; }
   .dashboard-losses li { grid-template-columns:minmax(115px,150px) 1fr 5ch; }
   .how-trace { display:grid; gap:4px; }
 }
+
+/* Workcell floor and report share one row so running the shift keeps both in view. */
+.factory-grid { display:grid; grid-template-columns:minmax(0,1fr); }
+body[data-workspace=line] .factory-grid { grid-template-columns:minmax(0,1fr) minmax(245px,27%); }
+body[data-workspace=line] #station .viewport { height:clamp(345px,38vw,510px); }
+body[data-workspace=cell] #line-transfer-note, body[data-workspace=cell] #line-proposal { display:none; }
+.factory-grid .production-dashboard { border-left:1px solid #d3ccc1; padding:16px; }
+.factory-grid .production-dashboard h2 { font-size:18px; }
+.factory-grid .production-dashboard > header { display:block; }
+.factory-grid .production-dashboard > header p { margin-top:4px; }
+.factory-grid .dashboard-layout { grid-template-columns:minmax(0,1fr); gap:14px; }
+.factory-grid .dashboard-kpis { gap:6px; }
+.factory-grid .dashboard-kpis > div { padding:8px 7px; }
+.factory-grid .dashboard-kpis dt { font-size:12px; }
+.factory-grid .dashboard-kpis dd { font-size:22px; }
+.factory-grid .dashboard-trend svg { height:88px; }
+#dashboard-buffer { margin-top:10px; }
+#line-transfer-note { padding:10px 14px; margin:0; font-size:13px; color:#454744; background:#fbfaf7; }
+.line-proposal { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 14px; border-bottom:1px solid #d3ccc1; background:#e5ede5; color:#213a35; }
+.proposal-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.line-proposal button { background:#fbfaf7; color:#203b35; border-color:#789088; }
+.line-proposal button.primary { background:#355b53; border-color:#355b53; color:#fff; }
+#frame-replay-readout { position:absolute; top:12px; left:12px; right:12px; max-width:fit-content; display:grid; gap:3px; padding:8px 12px; color:#fff; background:#253238; border-radius:4px; font-size:13px; pointer-events:none; }
+#frame-replay-readout strong { color:#cdded5; font-size:12px; }
+#station .factory-grid .viewport { min-width:0; }
+#station .line-flow button { padding:9px 10px; gap:3px; }
+.how-sources { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:14px; }
+.process-flow { margin:14px 0 0; }
+.process-flow figcaption { margin-bottom:10px; font-weight:650; }
+.why-route { grid-template-columns:.85fr repeat(5,minmax(0,1fr)) .85fr; }
+.why-route .flow-terminal { border:1px solid #7a8f87; border-radius:30px; align-self:center; padding:7px; text-align:center; font-size:13px; color:#304b43; }
+.why-route button { font-size:13px; }
+.why-route li + li::before { top:50%; transform:translateY(-50%); }
+.why-route span { font-size:12px; }
+.recipe-groups,.how-engine { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:16px 0; }
+.recipe-groups > section { border:1px solid #d3ccc1; border-top:3px solid #527268; padding:10px 12px; }
+.recipe-groups h3,.how-engine h3 { margin:0 0 6px; font-size:15px; }
+.recipe-groups ol { margin:0; padding:0; list-style:none; }
+.recipe-groups li { display:flex; justify-content:space-between; gap:7px; padding:6px 0; font-size:14px; }
+.recipe-groups li + li { border-top:1px solid #e6e0d7; }
+.recipe-groups li strong { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.how-quality-flow { display:flex; align-items:center; flex-wrap:wrap; gap:10px 20px; padding:10px 12px; background:#ecefe7; }
+.quality-point {
+  display:grid; place-items:center; width:200px; min-height:84px; padding:0 43px;
+  text-align:center; line-height:1.25; font-size:13px; font-weight:650;
+  background:#cddcd3; clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);
+}
+.how-quality-flow ul { margin:0; padding-left:18px; font-size:14px; }
+.how-station-note { margin-top:14px; }
+.how-engine { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.how-engine > div { border-left:2px solid #66857a; padding-left:12px; }
+.how-engine p { margin:0; font-size:15px; }
+#how-results table { min-width:0; }
+@media(max-width:920px) {
+  body[data-workspace=line] .factory-grid,.recipe-groups { grid-template-columns:1fr; }
+  .factory-grid .production-dashboard { border-left:0; border-top:1px solid #d3ccc1; }
+  .factory-grid .dashboard-layout { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  body[data-workspace=line] #station .viewport { height:clamp(250px,48vw,420px); }
+  .why-route { grid-template-columns:1fr; }
+  .why-route li + li::before { top:-18px; transform:none; }
+}
+@media(max-width:490px) {
+  .factory-grid .dashboard-layout,.how-engine { grid-template-columns:1fr; }
+  #station .line-playback .replay-time { min-width:100%; }
+}

@@ -1,17 +1,26 @@
 import {defaultLineInputs,lineStages,studyLine,lineSnapshot,designMetrics} from './line-model.js';
 import './line-study.css';
+import {makeCycle} from './cell.js';
+import {createFrameReplay,frameReplayAt,frameReplayStops} from './frame-replay.js';
 import {dashboardScenario,dashboardReplay} from './production-dashboard.js';
 
 const byId=id=>document.getElementById(id);
 const n=value=>Number(value).toFixed(1);
 const names={working:'Working',rework:'Repair and recheck','scrap-handling':'Scrap handling','staff-wait':'Waiting for operator',blocked:'Blocked',repair:'Equipment repair','repair-wait':'Waiting for technician','planned-stop':'Scheduled pause',idle:'Awaiting input'};
-export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},onBaseline=()=>{}}) {
+export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},onBaseline=()=>{},onFrameView=()=>{}}) {
   const form=byId('line-form'),initial=defaultLineInputs();
   let baseline,study,suggestion,playing=false,time=0,last=performance.now(),lastUI=0,busy=false,stale=true;
   const stationNames=['Lower-frame prep','Frame assembly','Avionics installation','Bench test','Final assembly & inspection'];
   initial.auto=false;
   Object.assign(initial.stages[1],{seconds:220.6,touch:93});
-  let selectedStage=null;
+  let selectedStage=null, preview=false, detail;
+  let changedCounts=[];
+  const run=()=>preview?suggestion:study;
+  const play=byId('line-play');
+  const speedControl=byId('line-speed');
+  const readout=byId('frame-replay-readout');
+  const watch=byId('watch-cell');
+  let overviewSpeed=speedControl.value;
   const inputLabels={count:'Parallel workstations',seconds:'Total cycle time in seconds',touch:'Operator work in seconds',defect:'First-pass failures in percent',area:'Footprint per workstation in square metres',cost:'Installed cost per workstation in dollars'};
   const field=(name,label,value,min,max,step='1')=>`<label>${label}<input name="${name}" type="number" value="${value}" min="${min}" max="${max}" step="${step}" required></label>`;
   byId('line-station-fields').innerHTML=initial.stages.map((stage,index)=>`<tr><th scope="row">${stage.name}</th>${[
@@ -37,7 +46,8 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     selectedStage=index;
     byId('station-details').hidden=false;
     byId('station-detail-name').textContent=stationNames[index];
-    byId('watch-cell').hidden=index!==1;
+    closeFrame();
+
     update();
     byId('station-detail-requirement').textContent=lineStages[index].requirement;
     byId('loading-method').hidden=index!==1;
@@ -81,26 +91,35 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     input.stages=input.stages.map((stage,index)=>({...stage,...Object.fromEntries(['count','seconds','touch','defect','area','cost'].map(key=>[key,Number(values.get(`s${index}-${key}`))]))}));
     return input;
   }
+  function updatePlayLabel() {
+    play.textContent=detail?(playing?'Pause assembly':'Play assembly'):(playing?'Pause shift':'Play shift');
+  }
   function pause() {
     const wasPlaying=playing;
     playing=false;
-    byId('line-play').textContent='Play shift';
+    updatePlayLabel();
     if(wasPlaying) update();
   }
   function setAvailability() {
     const disabled=!study||stale||busy;
-    for(const id of ['line-play','line-time','line-export']) byId(id).disabled=disabled;
+    for(const id of ['line-play','line-time','line-export','line-step']) byId(id).disabled=disabled;
     byId('suggest-layout').hidden=disabled||study.nominal.good>=study.input.target;
     for(const input of byId('station-detail-inputs').querySelectorAll('input')) input.disabled=busy;
     byId('apply-layout').disabled=busy;
+    byId('preview-layout').disabled=busy;
+    watch.hidden=!study;
+    watch.disabled=disabled||!run()?.nominal.parts.some(part=>part.trace.some(event=>event.stage===1&&event.frame));
   }
   function clearSuggestion() {
+    if(preview) {
+      preview=false;
+      display();
+    }
     suggestion=undefined;
-    byId('layout-suggestion').hidden=true;
-    byId('apply-layout').hidden=true;
+    byId('line-proposal').hidden=true;
   }
   function markStale(message='Inputs changed. Run the comparison again to update the results and replay.') {
-    pause();stale=true;clearSuggestion();updateTakt();setAvailability();
+    pause();closeFrame();stale=true;clearSuggestion();updateTakt();setAvailability();
     byId('line-result-state').textContent=study?'Previous calculation: '+message:message;
     byId('line-result-state').dataset.stale='true';
     byId('line-results').dataset.stale=String(Boolean(study));
@@ -110,14 +129,20 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
   }
   function update() {
     if(!study) return;
-    const snapshot=lineSnapshot(study.nominal,time);
-    byId('line-time').value=time;byId('line-clock').textContent=n(time/60)+' min simulated';
-    dashboardReplay(snapshot,study.input.seconds);
+    const {input,nominal}=run();
+    const snapshot=lineSnapshot(nominal,time);
+    byId('line-time').value=time;
+    byId('line-clock').textContent=detail?n(time)+' s into shift':n(time/60)+' min simulated';
+    dashboardReplay(snapshot,input.seconds);
+    const pickup=Math.floor(time/input.pickupInterval)*input.pickupInterval;
+    const onRack=snapshot.output.filter(item=>item.time>=pickup).length;
+    const buffer=input.buffer?'Frame buffer '+snapshot.stations[1].queued+'/'+input.buffer:'No frame buffer';
+    byId('dashboard-buffer').textContent=buffer+' · Output rack '+onRack+'/'+input.outputCapacity+(onRack>10?' (10 shown)':'');
     snapshot.stations.forEach((stage,index)=>{
       const button=flowButtons[index],states=[...new Set(stage.units.map(unit=>names[unit.state]??unit.state))];
       button.querySelector('.flow-resources').textContent=`${stage.units.length} workstation${stage.units.length===1?'':'s'}`;
       button.querySelector('.flow-state').textContent=states.join(' · ');
-      button.querySelector('.flow-queue').textContent=`${stage.queued} waiting · ${stage.completed} processed`;
+      button.querySelector('.flow-queue').textContent=input.buffer?`${stage.queued}/${input.buffer} waiting`:'No buffer';
       const state=stage.units.some(unit=>unit.state==='working')?'working':stage.units.find(unit=>unit.state!=='idle')?.state??'idle';
       button.dataset.state=state;
     });
@@ -126,10 +151,13 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
       byId('station-detail-state').textContent=station.queued+' waiting. '+station.units.map((unit,index)=>
         'Workstation '+(index+1)+': '+(names[unit.state]??unit.state)+(unit.job?' (assembly '+unit.job+')':'')).join('. ');
     }
-    onState(snapshot,playing,Number(byId('line-speed').value));
+    onState(snapshot);
+    updateFrameReadout();
+    updatePlayLabel();
   }
   function display() {
-    const r=study.nominal,input=study.input,metrics=designMetrics(input),target=input.target;
+    const current=run();
+    const r=current.nominal,input=current.input,metrics=designMetrics(input);
     const describe=(run)=>{
       const output=run.nominal;
       const gap=output.good-run.input.target;
@@ -141,13 +169,13 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
         String(output.wip),
       ];
     };
-    const original=describe(baseline), compared=describe(study);
+    const original=describe(baseline), compared=describe(current);
     const labels=['Good units per shift','Throughput rate','First-pass yield','End-of-shift WIP'];
     const rows=labels.map((label,index)=>'<tr><th scope="row">'+label+'</th><td>'+original[index]+'</td><td>'+compared[index]+'</td></tr>').join('');
     const blocked=r.stations.reduce((max,station)=>station.blocked>max.blocked?station:max);
     const observed=blocked.blocked>0?stationNames[blocked.index]+' accumulated '+n(blocked.blocked/60)+' workstation-minutes waiting for transfer.':'No workstation time was lost waiting for transfer in this run.';
     byId('line-results').innerHTML='<div class="table-scroll"><table><thead><tr><th scope="col">Modeled measure</th><th scope="col">Baseline</th><th scope="col">Your scenario</th></tr></thead><tbody>'+rows+'</tbody></table></div><p>'+observed+'</p><p>'+metrics.equipment+' workstations, '+input.operators+' assembly operators and '+n(metrics.area)+' m² equipment footprint.</p>';
-    const confidence=study.conditionalTargetInterval?`${study.targetMet} of ${study.samples.length} runs met demand. Conditional 95% Wilson interval: ${n(study.conditionalTargetInterval[0]*100)}–${n(study.conditionalTargetInterval[1]*100)}%. This describes sampling under the entered assumptions and excludes parameter uncertainty.`:'This scenario is deterministic. Repeating it does not establish statistical confidence.';
+    const confidence=current.conditionalTargetInterval?`${current.targetMet} of ${current.samples.length} runs met demand. Conditional 95% Wilson interval: ${n(current.conditionalTargetInterval[0]*100)}–${n(current.conditionalTargetInterval[1]*100)}%. This describes sampling under the entered assumptions and excludes parameter uncertainty.`:'This scenario is deterministic. Repeating it does not establish statistical confidence.';
     const breakdown=[
       ['busy','Working, rework and scrap handling','#a5ce77'],['staffWait','Waiting for an operator','#e8bd68'],
       ['blocked','Waiting for transfer','#d59072'],['down','Breakdown and repair','#d57070'],
@@ -161,9 +189,13 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     byId('line-results').classList.remove('is-stale');
     byId('line-study').querySelector('.evidence-tag').textContent='Simulation · assumed inputs';
     byId('line-result-state').dataset.stale='false';
-    byId('line-result-state').textContent='Calculation complete. The forecast covers the full shift; replay clock shows its current position.';
-    dashboardScenario(study);
-    onLayout(study);update();
+    const gap=study.input.target-study.nominal.good;
+    byId('line-result-state').textContent=gap===0?'Current layout meets the target.':gap>0?`${gap} units short at current capacity. Test a layout to see what would close the gap.`:`Current layout meets the target by ${-gap} units.`;
+    dashboardScenario(current);
+    byId('dashboard-scenario').textContent=(preview?'Proposed · ':'Applied · ')+byId('dashboard-scenario').textContent;
+    const counts=preview?study.input.stages.map(stage=>stage.count):changedCounts;
+    onLayout(current,counts);
+    update();
   }
   async function calculate(search=false,focus=true) {
     if(busy) return;
@@ -191,6 +223,8 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
         showSuggestion(result);
         return;
       }
+      closeFrame();
+      changedCounts=[];
       study=result;
       if (!baseline) {
         baseline=result;
@@ -222,21 +256,35 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     const gap=result.input.target-result.nominal.good;
     const panel=byId('layout-suggestion');
     panel.textContent=(gap>0?'Best tested layout: '+gap+' units short. ':'Suggested layout meets the target in this run. ')+result.nominal.good+' good units per shift. '+(changes.length?changes.join(', ')+'.':'Same staffing and workstations.')+' '+result.designs.length+' layouts tested.';
-    panel.hidden=false;
-    byId('apply-layout').hidden=false;
-    panel.scrollIntoView({block:'nearest'});
+    byId('line-proposal').hidden=false;
+    const button=byId('preview-layout');
+    button.textContent='Show proposed layout';
+    button.setAttribute('aria-pressed','false');
+    byId('station').scrollIntoView({block:'start',behavior:'instant'});
+    button.focus({preventScroll:true});
   }
+  byId('preview-layout').onclick=()=>{
+    if(!suggestion||stale||busy) return;
+    pause();
+    closeFrame();
+    preview=!preview;
+    byId('preview-layout').textContent=preview?'Show applied layout':'Show proposed layout';
+    byId('preview-layout').setAttribute('aria-pressed',String(preview));
+    display();
+  };
   byId('apply-layout').onclick=()=>{
     if(!suggestion||stale||busy) return;
     pause();
+    closeFrame();
+    changedCounts=study.input.stages.map(stage=>stage.count);
     study=suggestion;
+    preview=false;
     clearSuggestion();
     form.elements.namedItem('operators').value=study.input.operators;
     study.input.stages.forEach((stage,index)=>form.elements.namedItem('s'+index+'-count').value=stage.count);
     syncStationInputs();
-    time=0;
     display();
-    byId('line-export').focus();
+    play.focus({preventScroll:true});
   };
   form.addEventListener('submit',event=>{event.preventDefault();calculate(event.submitter?.value==='search');});
   form.addEventListener('input',()=>{
@@ -258,20 +306,100 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
   };
   byId('line-export').onclick=()=>{
     if(!study||stale||busy) return;
-    const url=URL.createObjectURL(new Blob([JSON.stringify({schemaVersion:1,baseline,scenario:study},null,2)],{type:'application/json'}));
+    const url=URL.createObjectURL(new Blob([JSON.stringify({schemaVersion:1,baseline,scenario:run(),layoutStatus:preview?'proposed':'applied'},null,2)],{type:'application/json'}));
     const link=document.createElement('a');link.href=url;link.download='x500-shift-comparison.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
-  byId('line-play').onclick=()=>{if(!study||stale||busy) return;onFocus();if(time>=study.input.seconds) time=0;playing=!playing;last=performance.now();byId('line-play').textContent=playing?'Pause shift':'Play shift';update();};
+  function closeFrame() {
+    if(!detail) return;
+    pause();
+    detail=undefined;
+    speedControl.value=overviewSpeed;
+    speedControl.disabled=false;
+    byId('line-step').hidden=true;
+    readout.hidden=true;
+    watch.textContent='Follow frame assembly';
+    onFrameView(false);
+    updatePlayLabel();
+  }
+  function frameAt(clock) {
+    if(!detail) return;
+    const phase=frameReplayAt(detail.part,clock);
+    return {phase,cell:detail.replay.seek(phase.recipeTime)};
+  }
+  function updateFrameReadout() {
+    const frame=frameAt(time);
+    if(!frame) return;
+    const label=frame.phase.active
+      ? (frame.cell.op?.label??'Frame work complete')+(frame.cell.op?.joint===undefined?'':' · J'+String(frame.cell.op.joint+1).padStart(2,'0'))
+      : frame.phase.state;
+    const operation=byId('frame-replay-operation');
+    if(operation.textContent!==label) operation.textContent=label;
+    byId('line-step').disabled=stale||busy||time>=detail.stops.at(-1)-1e-7;
+  }
+  watch.onclick=()=>{
+    if(!run()||stale||busy) return;
+    if(detail) {closeFrame();onStationFocus(1);update();return;}
+    const {input,nominal}=run();
+    const unit=lineSnapshot(nominal,time).stations[1].units.find(unit=>unit.job!==null);
+    const hasFrame=part=>part.trace.some(event=>event.stage===1&&event.frame);
+    const part=(unit&&nominal.parts.find(part=>part.id===unit.job))
+      || nominal.parts.find(part=>part.trace.some(event=>event.stage===1&&event.frame&&event.time>=time))
+      || nominal.parts.findLast(hasFrame);
+    if(!part) return;
+    pause();
+    const stops=frameReplayStops(part,makeCycle(input.auto),input.seconds);
+    if(!stops.length) return;
+    detail={part,stops,replay:createFrameReplay(input.auto)};
+    time=time>=stops.at(-1)?stops[0]:Math.max(time,stops[0]);
+    overviewSpeed=speedControl.value;
+    speedControl.value='1';
+    speedControl.disabled=true;
+    byId('line-step').hidden=false;
+    readout.hidden=false;
+    byId('frame-replay-job').textContent='Assembly '+part.id+' · Frame station · 1×';
+    watch.textContent='Back to station overview';
+    onFrameView(true);
+    update();
+  };
+  byId('line-step').onclick=()=>{
+    if(!detail||stale||busy) return;
+    pause();
+    const next=detail.stops.find(stop=>stop>time+1e-7);
+    if(next!==undefined) time=Math.min(next+1e-6,run().input.seconds);
+    update();
+  };
+  play.onclick=()=>{
+    if(!run()||stale||busy) return;
+    if(!detail) onFocus();
+    const end=detail?detail.stops.at(-1):run().input.seconds;
+    if(time>=end) time=detail?detail.stops[0]:0;
+    playing=!playing;
+    last=performance.now();
+    update();
+  };
   byId('line-time').oninput=()=>{
     if(!study||stale||busy) return;
     const requestedTime=Number(byId('line-time').value);
     pause();
     time=requestedTime;
-    onFocus();
+    if(!detail) onFocus();
     update();
   };
   document.addEventListener('visibilitychange',()=>{last=performance.now();});
   setAvailability();
-  return {pause,selectStation,selectedLoading(){return study?.input.auto??false;},focus(){if(study){onFocus();update();}else calculate(false);},calculate,
-    tick(now){if(playing&&!stale&&!document.hidden&&study){time=Math.min(study.input.seconds,time+(now-last)/1000*Number(byId('line-speed').value));if(now-lastUI>=85||time>=study.input.seconds){update();lastUI=now;}if(time>=study.input.seconds) pause();}last=now;}};
+  return {
+    pause,selectStation,calculate,closeFrame,
+    focus(){closeFrame();if(study){onFocus();update();}else calculate(false);},
+    time:()=>time,
+    frame:()=>frameAt(time)?.cell,
+    tick(now){
+      if(playing&&!stale&&!document.hidden&&run()) {
+        const end=detail?detail.stops.at(-1):run().input.seconds;
+        time=Math.min(end,time+(now-last)/1000*Number(speedControl.value));
+        if(time>=end) playing=false;
+        if(now-lastUI>=85||!playing){update();lastUI=now;}
+      }
+      last=now;
+    },
+  };
 }

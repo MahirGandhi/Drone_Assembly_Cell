@@ -203,6 +203,7 @@ export function lineSnapshot(result,time) {
     else {
       const progress=event.ends>event.time?Math.min(1,(time-event.time)/(event.ends-event.time)):0;
       stations[event.stage].units[event.unit]={state:event.state,job:part.id,resource:event.resource,progress,
+        remaining:event.ends>time?event.ends-time:0,duration:event.ends>event.time?event.ends-event.time:1,
         frame:event.frame&&{time:event.frame.start+(time-event.time)*event.frame.rate,rate:event.frame.rate,remaining:event.ends-time}};
     }
   }

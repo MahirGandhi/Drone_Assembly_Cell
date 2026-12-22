@@ -11,16 +11,6 @@ import {operatorAccess,supplyPositions} from './supply-layout.js';
 const V=(x,y,z)=>new T.Vector3(x,y,z);
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const ease=t=>T.MathUtils.smoothstep(t,0,1);
-function traversePath(point,path,progress) {
-  const lengths=path.slice(1).map((end,index)=>end.distanceTo(path[index]));
-  let remaining=progress*lengths.reduce((sum,length)=>sum+length,0);
-  for(let index=0;index<lengths.length;index++) {
-    const length=lengths[index];
-    if(length>0&&remaining<length) return point.lerpVectors(path[index],path[index+1],remaining/length);
-    remaining-=length;
-  }
-  return point.copy(path.at(-1));
-}
 const mat=(color,metalness=.15,roughness=.58)=>new T.MeshStandardMaterial({color,metalness,roughness});
 const steel=mat(0x9ba9ad,.55), dark=mat(0x222b33), black=mat(0x14191e), carbon=mat(0x273038,.36);
 const orange=mat(0xe27b2d), yellow=mat(0xf4bd3b), blue=mat(0x346983), rubber=mat(0x111416);
@@ -90,9 +80,8 @@ export function createView(host,onAssetStatus=()=>{}) {
   const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
   let cameraMove;
   let stationSelection=()=>{};
-  let lineAisleZ=3.25;
-  let linePlaying=false;
-  let replayRate=30;
+  let lineTime=0;
+  let lastLinePose=-1;
   let overviewCycle=[];
   const stageButtons=['Lower-frame prep','Frame assembly','Avionics','Bench test','Final inspection'].map((name,index)=>{
     const button=document.createElement('button');
@@ -108,6 +97,7 @@ export function createView(host,onAssetStatus=()=>{}) {
   const aisle=mat(0xc6c1b7);
   const carrier=mat(0x526e77);
   const carrierEdge=mat(0x344b54);
+  const changedBay=mat(0x8eaaa0);
   lineJobs.visible=false;
   scene.add(lineJobs);
   let lineInput=null;
@@ -536,7 +526,27 @@ export function createView(host,onAssetStatus=()=>{}) {
     }
     needsRender=true;
   }
-  function setLineLayout(input) {
+  function cloneOperator() {
+    const copy=operator.clone();
+    const children=new Map(operator.children.map((child,index)=>[child,copy.children[index]]));
+    return {
+      body:copy,
+      limbs:workerLimbs.map(({sign,atShoulder,sleeve,forearm,glove})=>
+        ({sign,atShoulder,sleeve:children.get(sleeve),forearm:children.get(forearm),glove:children.get(glove)})),
+    };
+  }
+
+  function reachOperator(worker, strength, target, spread=.095) {
+    for(const {sign,atShoulder,sleeve,forearm,glove} of worker.limbs) {
+      const elbow=V(sign*.18,1.13-.07*strength,.12+.15*strength);
+      const hand=V(sign*.16,1.02,.21).lerp(V(target.x+sign*spread,target.y,target.z),strength);
+      setLine(sleeve,atShoulder,elbow);
+      setLine(forearm,elbow,hand);
+      glove.position.copy(hand);
+    }
+  }
+
+  function setLineLayout(input, previousCounts=[]) {
     lineInput=input;
     let offset=0;
     overviewCycle=makeCycle(input.auto).map(op=>{
@@ -544,22 +554,24 @@ export function createView(host,onAssetStatus=()=>{}) {
       offset+=op.duration;
       return {...op,start,end:offset};
     });
-    if(cameraMode==='line') setCamera('line');
     const maxCount=Math.max(...input.stages.map(stage=>stage.count));
     const halfRows=(maxCount-1)*3;
-    lineAisleZ=halfRows+3.25;
-    const aisleZ=lineAisleZ;
+    const aisleZ=halfRows+3.25;
     lineExtent={width:42,height:Math.max((maxCount-1)*6+12,input.buffer*.66+5)};
-    lineLayout.traverse(object=>{if(object.name==='floor-label'&&object.material?.map){object.material.map.dispose();object.material.dispose();}});
+    const shared = new Set();
+    station.traverse(object => { if (object.geometry) shared.add(object.geometry); });
+    lineLayout.traverse(object => {
+      if (object.geometry && !shared.has(object.geometry)) object.geometry.dispose();
+      if (object.userData.lineIndicator) object.material.dispose();
+    });
     lineLayout.clear();lineMarkers.length=0;
     lineJobs.clear();jobMeshes.clear();
     box(lineLayout,0,.012,aisleZ,39,.018,.84,aisle,false);
     for(let x=-18;x<18;x+=1.2) box(lineLayout,x,.026,aisleZ,.54,.004,.025,carrierEdge,false);
-    for(const [x,z,w,d] of [[-17,0,1.4,1.25],[17.4,0,2.1,4.2],[15.6,aisleZ,1.2,1]]) {
+    for(const [x,z,w,d] of [[-17,0,1.4,1.25],[17.4,-1.44+.36*(Math.min(10,input.outputCapacity)/2-1),2.1,Math.min(10,input.outputCapacity)*.36+.6]]) {
       box(lineLayout,x,.56,z,w,.11,d,steel);
       for(const dx of [-1,1]) for(const dz of [-1,1]) box(lineLayout,x+dx*(w/2-.12),.26,z+dz*(d/2-.12),.06,.52,.06,dark);
     }
-    box(lineLayout,15.6,.64,aisleZ,1.11,.055,.91,mat(0x995d52));
     lineInput.stages.forEach((stage,index)=>{
       const x=(index-2)*7, markers=[];
       const waitingX=x-(stage.id==='frame'?3.9:2.2);
@@ -575,6 +587,7 @@ export function createView(host,onAssetStatus=()=>{}) {
       box(lineLayout,x,.012,aisleZ/2,.52,.013,aisleZ,aisle,false);
       for(let unit=0;unit<stage.count;unit++) {
         const z=(unit-(stage.count-1)/2)*6;
+        if(unit >= (previousCounts[index] ?? Infinity)) box(lineLayout,x,.032,z,stage.id==='frame'?6.6:3.45,.014,5.6,changedBay,false);
         let attendant, tester, frameRig, accessGate;
         if(stage.id==='frame' && snapshot) {
           const frameCell=snapshot.clone();
@@ -588,16 +601,19 @@ export function createView(host,onAssetStatus=()=>{}) {
           frameRig=Object.fromEntries(Object.keys(rig).map(name=>[name,moving.getObjectByName(name)]));
           frameRig.driver=frameRig.tool.getObjectByName('driver-bit');
           frameRig.jaws=['left-jaw','right-jaw'].map(name=>frameRig.tool.getObjectByName(name));
+          attendant=cloneOperator();
+          attendant.body.visible=false;
+          frameCell.add(attendant.body);
           lineLayout.add(frameCell);
         } else {
           box(lineLayout,x,.025,z,3.2,.05,3.7,aisle,false);
           box(lineLayout,x,.85,z,1.8,.08,1.15,table);
           for(const dx of [-.75,.75]) for(const dz of [-.43,.43]) box(lineLayout,x+dx,.42,z+dz,.07,.84,.07,steel);
-          attendant=operator.clone();
-          attendant.position.set(x+.42,0,z+.88);
-          attendant.rotation.y=Math.PI;
-          attendant.visible=false;
-          lineLayout.add(attendant);
+          attendant=cloneOperator();
+          attendant.body.position.set(x+.42,0,z+.88);
+          attendant.body.rotation.y=Math.PI;
+          attendant.body.visible=false;
+          lineLayout.add(attendant.body);
           if(stage.id==='test') {
             box(lineLayout,x-.54,.99,z-.32,.54,.20,.32,blue);
             box(lineLayout,x-.54,1.26,z-.38,.52,.34,.08,dark);
@@ -616,6 +632,7 @@ export function createView(host,onAssetStatus=()=>{}) {
           }
         }
         const indicator=cyl(lineLayout,x+(stage.id==='frame'?2.8:.85),stage.id==='frame'?1.58:1.02,z,.11,.07,mat(0x79807d),12);
+        indicator.userData.lineIndicator=true;
         const frameFixture=stage.id==='frame';
         const support=stage.id==='finish'?.934:stage.id==='avionics'?.917:.89;
         markers.push({indicator,attendant,tester,frameRig,accessGate,x:frameFixture?x+fx:x,y:frameFixture?fy:support,z:frameFixture?z+fz:z,frameFixture});
@@ -626,108 +643,109 @@ export function createView(host,onAssetStatus=()=>{}) {
     needsRender=true;
   }
 
-  function setLineState(snapshot, playing=false, rate=30) {
+  function setLineState(snapshot) {
     if(!lineInput) return;
-    linePlaying=playing&&!reduceMotion.matches;
-    replayRate=rate;
-    const visible=new Set(), now=performance.now();
-    const aisleZ=lineAisleZ;
-    function placeJob(id,stage,x,support,z,location,frameFixture=false) {
-      const scale=location.startsWith('rack')?1:frameFixture?1:1.28;
-      const y=frameFixture?support:support+jobModels[stage].userData.supportOffset*scale;
-      const destination=V(x,y,z);
+    lineTime=snapshot.time;
+    const visible=new Set();
+    function placeJob(id,stage,x,support,z,frameFixture=false,scale=1) {
       visible.add(id);
       let job=jobMeshes.get(id);
       if(!job) {
         job=new T.Group();
-        job.userData.target=destination.clone();
-        job.userData.displayStage=stage;
-        job.position.copy(destination);
         for(const model of jobModels) job.add(model.clone());
-        job.userData.tray=box(job,0,0,0,.74,.025,.59,carrierEdge,false);
-        job.userData.tray.visible=false;
         lineJobs.add(job);
         jobMeshes.set(id,job);
       }
-      const {target}=job.userData;
-      const entrance=frameFixture?z-fz+2.6:null;
-      if(!linePlaying) {
-        job.position.copy(destination);
-        job.userData.move=null;
-      } else if(!job.userData.location || !destination.equals(target)) {
-        const start=job.userData.location ? job.position.clone() : V(-17,.9,0);
-        const oldEntrance=job.userData.entrance;
-        const distant=Math.abs(start.x-x)>1.2||oldEntrance!=null||entrance!==null;
-        const path=[start,V(start.x,1.25,start.z)];
-        // Use the access opening and service aisle on long transfers.
-        // These display waypoints do not add time to the production model.
-        if(oldEntrance!=null) path.push(V(start.x,1.25,oldEntrance));
-        if(distant) {
-          const fromX=oldEntrance!=null?start.x+3.55:start.x;
-          const toX=entrance!==null?x+3.55:x;
-          if(oldEntrance!=null) path.push(V(fromX,1.25,oldEntrance));
-          path.push(V(fromX,1.25,aisleZ),V(toX,1.25,aisleZ));
-          if(entrance!==null) path.push(V(toX,1.25,entrance),V(x,1.25,entrance));
-        }
-        path.push(V(x,1.25,z),destination);
-        job.userData.move={path,start:now,duration:distant?1120:460};
-        job.position.copy(start);
-      }
-      target.copy(destination);
-      job.userData.location=location;
-      job.userData.entrance=entrance;
-      if(!job.userData.move || location==='scrap') job.userData.displayStage=stage;
-      job.userData.tray.position.y=-jobModels[job.userData.displayStage].userData.supportOffset-.016;
-      job.userData.arrivalStage=stage;
+      job.children.forEach((model,index)=>model.visible=index===stage);
       job.scale.setScalar(scale);
-      job.children.forEach((model,index)=>{model.visible=index===job.userData.displayStage||model===job.userData.tray&&Boolean(job.userData.move);});
+      job.position.set(x,frameFixture?support:support+jobModels[stage].userData.supportOffset*scale,z);
     }
     snapshot.stations.forEach((stage,index)=>{
       const layout=lineMarkers[index];
       const queueLength=Math.max(1.2,lineInput.buffer*layout.queuePitch+.16);
-      stage.queue.forEach((id,i)=>placeJob(id,index,layout.waitingX,.71,-queueLength/2+.31+i*layout.queuePitch,'rack'+index));
+      stage.queue.forEach((id,i)=>placeJob(id,index,layout.waitingX,.71,-queueLength/2+.31+i*layout.queuePitch));
       stage.units.forEach((unit,i)=>{
         const marker=layout.markers[i];
         const fault=['repair','repair-wait','blocked','scrap-handling'].includes(unit.state);
         const wait=['staff-wait','planned-stop','rework'].includes(unit.state);
         marker.indicator.material.color.setHex(fault?0xb64334:wait?0xd39a32:unit.state==='idle'?0x79807d:0x397755);
         if(marker.frameRig) {
-          marker.automatic=unit.resource==='machine'&&unit.frame;
-          marker.sampledAt=now;
+          marker.phase=unit.frame;
         }
-        if(marker.attendant) {
-          marker.attendant.visible=unit.resource==='operator';
-          marker.attendant.position.x=marker.x+.28+.22*Math.cos((unit.progress??0)*Math.PI*2);
-          marker.attendant.rotation.y=Math.PI-.27*Math.sin((unit.progress??0)*Math.PI*2);
+        if(marker.attendant&&!marker.frameRig) {
+          marker.attendant.body.visible=unit.resource==='operator';
+          marker.task=unit.resource==='operator'?unit:null;
         }
-        if(marker.tester) {
-          marker.tester.visible=unit.state==='working'&&unit.resource==='machine';
-          marker.tester.position.x=marker.x-.73+.37*(unit.progress??0);
-        }
+        if(marker.tester) marker.tester.visible=unit.state==='working'&&unit.resource==='machine';
         if(unit.job!==null) {
-          const stageAtFixture=unit.state==='blocked'?index+1:index;
-          placeJob(unit.job,stageAtFixture,marker.x,marker.y,marker.z,'bench'+index,marker.frameFixture);
+          const completed=['blocked','rework','scrap-handling'].includes(unit.state)||(marker.phase?.time??0)>=overviewCycle.find(op=>op.key==='clamp').start;
+          const model=completed?index+1:index;
+          placeJob(unit.job,model,marker.x,marker.y,marker.z,marker.frameFixture,marker.frameFixture?1:1.28);
         }
       });
       const working=stage.units.some(unit=>unit.state==='working');
-      const stopped=stage.units.some(unit=>['blocked','repair','repair-wait'].includes(unit.state));
+      const stopped=stage.units.some(unit=>['blocked','repair','repair-wait','staff-wait'].includes(unit.state));
       stageButtons[index].dataset.state=stopped?'stopped':working?'working':'idle';
-      stageButtons[index].textContent=stageButtons[index].textContent.split(' · ')[0]+(stage.queued?' · '+stage.queued+' waiting':'');
+      stageButtons[index].textContent=stageButtons[index].textContent.split(' · ')[0]+
+        (lineInput.buffer?' · '+stage.queued+'/'+lineInput.buffer:'');
     });
     const pickup=Math.floor(snapshot.time/lineInput.pickupInterval)*lineInput.pickupInterval;
     snapshot.output.filter(item=>item.time>=pickup).slice(-10).forEach(({id},i)=>{
-      placeJob(id,5,17.04+.72*(i%2),.615,-1.44+.72*Math.floor(i/2),'output');
+      placeJob(id,5,17.04+.72*(i%2),.615,-1.44+.72*Math.floor(i/2),false,1.12);
     });
     for(const [id,job] of jobMeshes) if(!visible.has(id)) {
-      if(linePlaying&&snapshot.discarded.has(id)&&job.userData.location!=='scrap') {
-        placeJob(id,job.userData.displayStage,15.6,.67,aisleZ,'scrap');
-        continue;
-      }
-      if (linePlaying&&job.userData.location==='scrap'&&job.userData.move) continue;
       lineJobs.remove(job);
       jobMeshes.delete(id);
     }
     needsRender=true;
+  }
+
+  function poseLine(simulatedTime) {
+    const elapsed=Math.max(0,simulatedTime-lineTime);
+    for(const {markers} of lineMarkers) for(const marker of markers) {
+      if(marker.task) {
+        const {progress,remaining,duration}=marker.task;
+        const f=clamp(progress+Math.min(elapsed,remaining)/duration,0,1);
+        const reach=ease(f*5)*(1-ease((f-.8)*5));
+        reachOperator(marker.attendant,reach,V(.42,marker.y+.10,.81));
+      }
+      if(!marker.frameRig) continue;
+      const phase=marker.phase;
+      const time=phase?phase.time+phase.rate*Math.min(elapsed,phase.remaining):0;
+      const index=phase?overviewCycle.findIndex(op=>time<op.end):-1;
+      const op=overviewCycle[index];
+      marker.accessGate.rotation.y=0;
+      marker.attendant.body.visible=op?.resource==='operator';
+      const point=home.clone();
+      let driver=false;
+      if(op) {
+        const f=clamp((time-op.start)/op.duration,0,1);
+        const access=accessMotion(op.key,f,op.resource==='operator',overviewCycle[index-1]?.key==='unload'?workerOutput:workerApproach);
+        marker.accessGate.rotation.y=-Math.PI/2*access.gate;
+        const worker=marker.attendant;
+        if (worker.body.visible) {
+          worker.body.position.set(access.x,0,access.z);
+          worker.body.rotation.y=access.facing;
+          const contact=!['enter','exit'].includes(op.key);
+          reachOperator(worker,contact?ease(Math.sin(Math.PI*f)*2):0,V(access.x-fx,fy+.06,access.z-fz),.057);
+        }
+        if(op.resource==='robot'&&(parts.includes(op.key)||op.key==='unload')) {
+          const unloading=op.key==='unload';
+          const key=unloading?'top':op.key;
+          const pickup=(unloading?placement.top:inputs[key]).clone().add(grasp);
+          const delivery=(unloading?placement.top.clone().add(V(1.68,0,.13)):placement[key].clone()).add(grasp);
+          const grip=gripFraction, placementAt=unloading?1:partDelivery;
+          if(f<grip) carryPart(point,home,pickup,f/grip,.12);
+          else if(f<=placementAt) carryPart(point,pickup,delivery,(f-grip)/(placementAt-grip),.18);
+          else carryPart(point,delivery,home,(f-placementAt)/(1-placementAt),.10);
+        }
+        fasteningPose(point,op,overviewCycle[index-1],f);
+        driver=['pick','move','run','tighten','inspect','undock'].includes(op.key);
+      }
+      marker.frameRig.driver.visible=driver;
+      marker.frameRig.jaws.forEach(jaw=>{jaw.visible=!driver;});
+      poseRobot(marker.frameRig,point);
+    }
   }
 
   function setLayout({cells,operators,bays}) {
@@ -832,44 +850,6 @@ export function createView(host,onAssetStatus=()=>{}) {
       if(f===1) cameraMove=null;
       motionDirty=true;
     }
-    if (cameraMode==='line') {
-      for(const marker of lineMarkers[1]?.markers??[]) {
-        const phase=marker.automatic;
-        if(!marker.frameRig) continue;
-        const transfer=[...jobMeshes.values()].some(job=>job.userData.move&&
-          (Math.abs(job.userData.target.x-marker.x)<.01&&Math.abs(job.userData.target.z-marker.z)<.01||
-          Math.abs(job.userData.move.path[0].x-marker.x)<.01&&Math.abs(job.userData.move.path[0].z-marker.z)<.01));
-        marker.accessGate.rotation.y=phase&&!transfer?0:-Math.PI/2;
-        const point=home.clone();
-        let driver=false;
-        if(phase&&!transfer) {
-          const simulated=linePlaying?clamp((now-marker.sampledAt)/1000*replayRate,0,phase.remaining):0;
-          const time=phase.time+phase.rate*simulated;
-          const index=overviewCycle.findIndex(op=>time<=op.end);
-          const op=overviewCycle[index];
-          if(op) {
-            fasteningPose(point,op,overviewCycle[index-1],clamp((time-op.start)/op.duration,0,1));
-            driver=['pick','move','run','tighten','inspect','undock'].includes(op.key);
-          }
-          motionDirty ||= linePlaying;
-        }
-        marker.frameRig.driver.visible=driver;
-        marker.frameRig.jaws.forEach(jaw=>{jaw.visible=!driver;});
-        poseRobot(marker.frameRig,point);
-      }
-      for(const job of jobMeshes.values()) {
-        const move=job.userData.move;
-        if(!move) continue;
-        const f=clamp((now-move.start)/move.duration,0,1);
-        traversePath(job.position,move.path,ease(f));
-        if(f===1) {
-          job.userData.move=null;
-          job.children.forEach((model,index)=>{model.visible=index===job.userData.arrivalStage;});
-          job.userData.displayStage=job.userData.arrivalStage;
-        }
-        motionDirty=true;
-      }
-    }
     if (!needsRender && !motionDirty) return;
     if (!webgl && now-lastRender<33) return;
     renderer.render(scene,camera);
@@ -884,11 +864,14 @@ export function createView(host,onAssetStatus=()=>{}) {
     motionDirty=false;
   }
 
-  function animate(cell,now=performance.now()) {
+  function animate(cell,now=performance.now(),simulatedTime=lineTime) {
     // Build the initial scene snapshot before pausing off-screen draws.
     if(snapshot && (!inViewport || document.hidden)) return;
     if (cameraMode==='plan'||cameraMode==='line') {
-      render(now,false);
+      const moving=cameraMode==='line' && !reduceMotion.matches && simulatedTime!==lastLinePose;
+      if(cameraMode==='line'&&(moving||needsRender)) poseLine(reduceMotion.matches?lineTime:simulatedTime);
+      lastLinePose=simulatedTime;
+      render(now,moving);
       return;
     }
     const statusChanged=lastStatus!==cell.status || lastAccess!==cell.accessOpen || lastStop!==cell.stopLatched;
