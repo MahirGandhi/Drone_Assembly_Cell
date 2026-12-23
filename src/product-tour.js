@@ -78,6 +78,7 @@ export function initProductTour({onStation}) {
   function updatePoster() {
     poster.src = expanded ? '/models/x500-exploded.webp' : '/models/x500-assembled.webp';
     poster.alt = expanded ? 'X500 with component groups separated' : 'Assembled X500 reference drone';
+    poster.hidden = false;
   }
 
   function toggleAssembly() {
@@ -119,7 +120,6 @@ export function initProductTour({onStation}) {
       },
     });
     host.dataset.live = "true";
-    poster.hidden = true;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       showPose(true);
       view.setExplosion(1);
@@ -132,7 +132,6 @@ export function initProductTour({onStation}) {
       delete host.dataset.live;
       showPose(true);
       updatePoster();
-      poster.hidden = false;
       playback.hidden = true;
     }, {capture:true, once:true});
   } catch {
@@ -140,4 +139,5 @@ export function initProductTour({onStation}) {
     updatePoster();
   }
   toggle.addEventListener('click', toggleAssembly);
+  toggle.disabled = false;
 }

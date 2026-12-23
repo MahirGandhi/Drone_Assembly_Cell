@@ -83,7 +83,6 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
   let targetAmount = 0;
   let autoplay = false;
   let paused = false;
-  let hold = .18;
   const looseHardware = new Set(['gps','radio','controller','screws','props']);
   const frameStack = new Set(['top','base','nuts','power','rails','landing','batteryDeck','deck']);
   let rotating = true;
@@ -376,13 +375,6 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
     const delta = previousTime === 0 ? 0 : Math.min((time - previousTime) / 1000, .06);
     previousTime = time;
     previousPaint = time;
-    if (autoplay && progress === targetAmount) {
-      hold -= delta;
-      if (hold <= 0) {
-        targetAmount = 1;
-        onTarget?.(targetAmount);
-      }
-    }
     if (!paused && progress !== targetAmount) {
       // Advance from the current pose, including when the user reverses mid-transition.
       const step = Math.min(Math.abs(targetAmount - progress), delta / 1.55);
@@ -481,6 +473,10 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
   function setAutoplay(value) {
     autoplay = Boolean(value) && !reducedMotion.matches;
     paused = !autoplay;
+    if (autoplay && targetAmount !== 1) {
+      targetAmount = 1;
+      onTarget?.(targetAmount);
+    }
     onAutoplay?.(autoplay,progress === 1);
     invalidate();
   }

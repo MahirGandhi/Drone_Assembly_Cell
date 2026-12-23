@@ -42,6 +42,8 @@ The project uses a white and slate palette, a comparison table and simpler prose
 
 Part labels now appear automatically after the reveal. The desktop intro uses a narrower column. Revert **Show exploded-view labels automatically and tighten intro spacing** to undo this pass.
 
+The live reveal starts as soon as the renderer is ready. The static image is reserved for fallback. Revert **Remove the static frame before the drone reveal** to undo this fix.
+
 ## Reverse selected changes
 
 Create a rollback branch from an up-to-date `main`. Use `git revert <commit>` to create a new commit that reverses a selected change. Start with newer commits when reversing multiple cycles. Cycles 2–4 share interface elements, so undoing an earlier cycle independently can require conflict resolution or a compatibility fix. Run `npm test` and `npm run build` before merging the rollback branch through GitHub.
