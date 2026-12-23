@@ -6,7 +6,7 @@ import {dashboardScenario,dashboardReplay} from './production-dashboard.js';
 
 const byId=id=>document.getElementById(id);
 const n=value=>Number(value).toFixed(1);
-const names={working:'Working',rework:'Repair and recheck','scrap-handling':'Scrap handling','staff-wait':'Waiting for operator',blocked:'Blocked',repair:'Equipment repair','repair-wait':'Waiting for technician','planned-stop':'Scheduled pause',idle:'Awaiting input'};
+const names={working:'Working',rework:'Repair and recheck','scrap-handling':'Scrap handling','staff-wait':'Waiting for operator',blocked:'Blocked',loading:'Receiving assembly',transfer:'Assembly in transfer',repair:'Equipment repair','repair-wait':'Waiting for technician','planned-stop':'Scheduled pause',idle:'Awaiting input'};
 export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},onBaseline=()=>{},onFrameView=()=>{}}) {
   const form=byId('line-form'),initial=defaultLineInputs();
   let baseline,study,suggestion,playing=false,time=0,last=performance.now(),lastUI=0,busy=false,stale=true;
@@ -86,7 +86,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     byId('line-takt').textContent=target>0&&minutes>0?'Takt time: '+n(minutes*60/target)+' s per required good unit':'';
   }
   function read() {
-    const input=defaultLineInputs(),values=new FormData(form);
+    const input={...defaultLineInputs(),timedTransfers:true},values=new FormData(form);
     for(const key of Object.keys(input)) if(typeof input[key]==='number'&&values.has(key)) input[key]=Number(values.get(key));
     input.seconds=Number(values.get('minutes'))*60;
     input.auto=values.get('auto')==='true';input.timingProfile=values.get('timingProfile');input.variation=Number(values.get('variationPercent'))/100;
@@ -112,6 +112,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     byId('preview-layout').disabled=busy;
     watch.hidden=!study;
     watch.disabled=disabled||!run()?.nominal.parts.some(part=>part.trace.some(event=>event.stage===1&&event.frame));
+    updateFrameControls();
   }
   function clearSuggestion() {
     if(preview) {
@@ -135,7 +136,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     const {input,nominal}=run();
     const snapshot=lineSnapshot(nominal,time);
     byId('line-time').value=time;
-    byId('line-clock').textContent=detail?time.toFixed(3)+' s into shift':n(time/60)+' min simulated';
+    byId('line-clock').textContent=detail||speedControl.value==='1'?time.toFixed(3)+' s into shift':n(time/60)+' min simulated';
     dashboardReplay(snapshot,input.seconds);
     const pickup=Math.floor(time/input.pickupInterval)*input.pickupInterval;
     const onRack=snapshot.output.filter(item=>item.time>=pickup).length;
@@ -156,6 +157,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     }
     onState(snapshot);
     updateFrameReadout();
+    updateFrameControls();
     updatePlayLabel();
   }
   function display() {
@@ -181,19 +183,19 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     const confidence=current.conditionalTargetInterval?`${current.targetMet} of ${current.samples.length} runs met demand. Conditional 95% Wilson interval: ${n(current.conditionalTargetInterval[0]*100)}–${n(current.conditionalTargetInterval[1]*100)}%. This describes sampling under the entered assumptions and excludes parameter uncertainty.`:'This scenario is deterministic. Repeating it does not establish statistical confidence.';
     const breakdown=[
       ['busy','Working, rework and scrap handling','#a5ce77'],['staffWait','Waiting for an operator','#e8bd68'],
-      ['blocked','Waiting for transfer','#d59072'],['down','Breakdown and repair','#d57070'],
+      ['blocked','Waiting for transfer space','#d59072'],['handling','Material transfer and loading','#729e9b'],['down','Breakdown and repair','#d57070'],
       ['planned','Scheduled pause','#ad98d5'],['unoccupied','Unoccupied / awaiting input','#71869a']
     ].map(([key,label,color])=>({key,label,color,seconds:r.stations.reduce((total,stage)=>total+stage[key],0)}));
     const total=breakdown.reduce((sum,item)=>sum+item.seconds,0);
     const key=breakdown.map(item=>`<span><i style="background:${item.color}"></i>${item.label}: ${n(item.seconds/60)} min (${n(total?item.seconds/total*100:0)}%)</span>`).join('');
-    byId('line-analysis').innerHTML=`<h2>Where production time went</h2><p>Full-shift time across all workstations. Times add across parallel workstations.</p><div class="time-breakdown" role="img" aria-label="Workstation time breakdown; values listed below">${breakdown.map(item=>`<span style="width:${total?item.seconds/total*100:0}%;background:${item.color}" title="${item.label}: ${n(item.seconds/60)} min"></span>`).join('')}</div><div class="time-key">${key}</div><details class="analysis-details"><summary>Station details and model limits</summary><p>End-of-shift work in process: ${r.wip} · scrap: ${r.scrap} · equipment failures: ${r.repairs} · repair-and-recheck attempts: ${r.reworkAttempts} · direct labor: ${r.laborMinutesPerGood===null?'—':n(r.laborMinutesPerGood)+' operator min/good unit'} · mean accepted lead time: ${r.leadSeconds===null?'—':n(r.leadSeconds/60)+' min'}.</p><div class="table-scroll"><table><thead><tr><th>Workstation</th><th>Parallel stations</th><th>Productive utilization</th><th>Wait for operator</th><th>Blocked transfer</th><th>Equipment downtime</th><th>Scheduled pause</th><th>Unoccupied time</th></tr></thead><tbody>${r.stations.map((stage,index)=>`<tr><th scope="row">${stationNames[index]}</th><td>${stage.count}</td><td>${n(stage.utilization*100)}%</td><td>${n(stage.staffWait/60)} min</td><td>${n(stage.blocked/60)} min</td><td>${n(stage.down/60)} min</td><td>${n(stage.planned/60)} min</td><td>${n(stage.unoccupied/60)} min</td></tr>`).join('')}</tbody></table></div><p>Working time includes processing, rework and scrap handling. Downtime includes waiting for a technician and repair. Scheduled pause is time occupied work spent paused. Unoccupied time includes startup and waiting for incoming work. Work in process = admitted assemblies − accepted − scrapped. Material transfer time, inspection detection errors, worker travel and special-cause disruptions are outside this model. Search evaluates at most 24 designs and does not prove global optimality.</p></details><details class="analysis-details"><summary>Sampling and confidence</summary><p>${confidence} Factory predictive accuracy remains unvalidated.</p></details>`;
+    byId('line-analysis').innerHTML=`<h2>Where production time went</h2><p>Full-shift time across all workstations. Times add across parallel workstations.</p><div class="time-breakdown" role="img" aria-label="Workstation time breakdown; values listed below">${breakdown.map(item=>`<span style="width:${total?item.seconds/total*100:0}%;background:${item.color}" title="${item.label}: ${n(item.seconds/60)} min"></span>`).join('')}</div><div class="time-key">${key}</div><details class="analysis-details"><summary>Station details and model limits</summary><p>End-of-shift work in process: ${r.wip} · scrap: ${r.scrap} · equipment failures: ${r.repairs} · repair-and-recheck attempts: ${r.reworkAttempts} · direct labor: ${r.laborMinutesPerGood===null?'—':n(r.laborMinutesPerGood)+' operator min/good unit'} · mean accepted lead time: ${r.leadSeconds===null?'—':n(r.leadSeconds/60)+' min'}.</p><div class="table-scroll"><table><thead><tr><th>Workstation</th><th>Parallel stations</th><th>Productive utilization</th><th>Wait for operator</th><th>Blocked transfer</th><th>Equipment downtime</th><th>Scheduled pause</th><th>Unoccupied time</th></tr></thead><tbody>${r.stations.map((stage,index)=>`<tr><th scope="row">${stationNames[index]}</th><td>${stage.count}</td><td>${n(stage.utilization*100)}%</td><td>${n(stage.staffWait/60)} min</td><td>${n(stage.blocked/60)} min</td><td>${n(stage.down/60)} min</td><td>${n(stage.planned/60)} min</td><td>${n(stage.unoccupied/60)} min</td></tr>`).join('')}</tbody></table></div><p>Working time includes processing, rework and scrap handling. Downtime includes waiting for a technician and repair. Scheduled pause is time occupied work spent paused. Unoccupied time includes startup and waiting for incoming work. Work in process = admitted assemblies − accepted − scrapped. The model times each carrier route with a 1.5 m/s peak speed assumption and a 3 s docking allowance, with no shared carrier limit. Inspection detection errors, worker travel and special-cause disruptions are outside this model. Search evaluates at most 24 designs and does not prove global optimality.</p></details><details class="analysis-details"><summary>Sampling and confidence</summary><p>${confidence} Factory predictive accuracy remains unvalidated.</p></details>`;
     byId('line-playback').hidden=false;byId('line-time').max=input.seconds;
     byId('line-results').dataset.stale='false';
     byId('line-results').classList.remove('is-stale');
     byId('line-study').querySelector('.evidence-tag').textContent='Simulation · assumed inputs';
     byId('line-result-state').dataset.stale='false';
     const gap=study.input.target-study.nominal.good;
-    byId('line-result-state').textContent=gap===0?'Current layout meets the target.':gap>0?`${gap} units short at current capacity. Test a layout to see what would close the gap.`:`Current layout meets the target by ${-gap} units.`;
+    byId('line-result-state').textContent=gap===0?'Current layout meets the target.':gap>0?`${gap} ${gap===1?'unit':'units'} short at current capacity. Test a layout to see what would close the gap.`:`Current layout meets the target by ${-gap} ${gap===-1?'unit':'units'}.`;
     dashboardScenario(current);
     byId('dashboard-scenario').textContent=(preview?'Proposed · ':'Applied · ')+byId('dashboard-scenario').textContent;
     const counts=preview?study.input.stages.map(stage=>stage.count):changedCounts;
@@ -319,7 +321,8 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     speedControl.value=overviewSpeed;
     speedControl.disabled=false;
     byId('line-step').hidden=true;
-    frameControls.hidden=true;
+    timeline.min='0';
+    timeline.max=run().input.seconds;
     timeline.step='1';
     readout.hidden=true;
     watch.textContent='Follow frame assembly';
@@ -340,8 +343,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     const operation=byId('frame-replay-operation');
     if(operation.textContent!==label) operation.textContent=label;
     byId('line-step').disabled=stale||busy||time>=detail.stops.at(-1)-1e-7;
-    framePrevious.disabled=stale||busy||time<=detail.stops[0];
-    frameNext.disabled=byId('line-step').disabled;
+
   }
   watch.onclick=()=>{
     if(!run()||stale||busy) return;
@@ -362,7 +364,8 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     speedControl.value='1';
     speedControl.disabled=true;
     byId('line-step').hidden=false;
-    frameControls.hidden=false;
+    timeline.min=stops[0];
+    timeline.max=stops.at(-1);
     timeline.step='any';
     readout.hidden=false;
     byId('frame-replay-job').textContent='Assembly '+part.id+' · Frame station · 1×';
@@ -370,12 +373,24 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     onFrameView(true);
     update();
   };
+  function updateFrameControls() {
+    const visible=Boolean(detail)||speedControl.value==='1';
+    frameControls.hidden=!visible;
+    if(!visible) return;
+    const start=detail?.stops[0]??0;
+    const end=detail?.stops.at(-1)??run()?.input.seconds??0;
+    framePrevious.disabled=!run()||stale||busy||time<=start;
+    frameNext.disabled=!run()||stale||busy||time>=end;
+  }
   function stepFrame(direction) {
-    if(!detail||stale||busy) return;
+    if(!run()||stale||busy||frameControls.hidden) return;
     pause();
-    time=Math.max(detail.stops[0],Math.min(detail.stops.at(-1),time+direction/60));
+    const start=detail?.stops[0]??0;
+    const end=detail?.stops.at(-1)??run().input.seconds;
+    time=Math.max(start,Math.min(end,time+direction/60));
     update();
   }
+  speedControl.onchange=()=>{last=performance.now();update();};
   framePrevious.onclick=()=>stepFrame(-1);
   frameNext.onclick=()=>stepFrame(1);
   byId('line-step').onclick=()=>{

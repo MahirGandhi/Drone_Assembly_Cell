@@ -16,7 +16,7 @@ export function frameReplayAt(part, shiftTime) {
   const state = !latest ? 'Awaiting input' : latest.stage > frameStage ? 'Transferred'
     : latest.stage < frameStage || latest.state === 'queued' ? 'Waiting for frame fixture'
     : ({
-        blocked:'Output blocked', 'staff-wait':'Waiting for operator', 'planned-stop':'Scheduled pause',
+        loading:'Moving into frame station',transfer:'Released for transfer',blocked:'Output blocked', 'staff-wait':'Waiting for operator', 'planned-stop':'Scheduled pause',
         repair:'Equipment repair', 'repair-wait':'Waiting for technician', rework:'Repair and recheck',
         'scrap-handling':'Scrap handling', scrapped:'Scrapped',
       })[latest.state] ?? 'Working';
@@ -30,6 +30,8 @@ export function frameReplayStops(part, cycle, horizon) {
   for (const event of part.trace) {
     if (event.stage > frameStage && starts.length) {starts.push(event.time);break;}
     if (event.stage !== frameStage) continue;
+    if (event.state==='transfer') {starts.push(event.time);break;}
+    if (event.state==='loading'||event.state==='queued'&&event.rackSlot!==undefined) continue;
     starts.push(event.time);
     if (!event.frame) continue;
     starts.push(event.ends);

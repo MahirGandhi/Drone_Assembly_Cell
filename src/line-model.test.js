@@ -76,3 +76,22 @@ test('bounded design search adds resources at the constrained station and respec
   assert.equal(study.conditionalTargetInterval,null);
   assert.ok(!study.seeds.includes(17));
 });
+
+test('timed handoffs preserve material ownership and keep receiving tools idle until loading ends',async()=>{
+  const input={...defaultLineInputs(),timedTransfers:true,auto:false,seconds:1800,buffer:0};
+  Object.assign(input.stages[1],{seconds:220.6,touch:93});
+  input.stages[2].count=2;
+  const run=await simulateLine(input);
+  assert.equal(run.started,run.good+run.scrap+run.wip);
+  const first=run.parts[0];
+  for(const event of first.trace.filter(event=>event.state==='loading'||event.state==='transfer')) {
+    const middle=lineSnapshot(run,(event.time+event.ends)/2);
+    const handoff=middle.transfers.find(move=>move.job===first.id);
+    assert.deepEqual(handoff?.from,event.from);
+    assert.deepEqual(handoff?.to,event.to);
+    assert.equal(middle.stations.some(station=>station.units.some(unit=>unit.job===first.id&&unit.resource==='operator')),false);
+  }
+  assert.ok(run.stations[0].handling>0);
+  assert.equal(lineSnapshot(run,1800).good,run.good);
+  assert.ok(first.trace.some(event=>event.state==='transfer'&&event.to.kind==='output'));
+});

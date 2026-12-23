@@ -136,12 +136,16 @@ export function renderHowBaseline({input,nominal}) {
     return;
   }
   const first = frameWork[0], last = frameWork.at(-1);
+  const transport=nominal.events.find(event=>event.job===part.id&&event.stage===0&&event.kind==='transfer'&&event.start>=blocked.end);
+  const loading=nominal.events.find(event=>event.job===part.id&&event.stage===1&&event.kind==='loading');
   const segments = [
     ['Prep',prep.start,prep.end,'work'],
     ['Blocked at prep',blocked.start,blocked.end,'blocked'],
-    ['Waiting in frame buffer',blocked.end,first.start,'waiting'],
+    ['Transfer',transport?.start??blocked.end,transport?.end??blocked.end,'work'],
+    ['Frame queue',transport?.end??blocked.end,loading?.start??first.start,'waiting'],
+    ['Load',loading?.start??first.start,first.start,'work'],
     ['Frame assembly',first.start,last.end,'work'],
-  ];
+  ].filter(([,start,end])=>end-start>.05);
   const time = value => Number(value.toFixed(1));
   const total = last.end-prep.start;
   trace.innerHTML = `<p>Assembly ${part.id} · operator-loading baseline</p>

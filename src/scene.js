@@ -1,3 +1,4 @@
+import {aislePosition,parallelBayPitch,routeForHandoff,sampleBenchWork,shuttleYaw,transportProgress} from './line-motion.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import geometry from '../data/reference-geometry.json';
@@ -82,6 +83,8 @@ export function createView(host,onAssetStatus=()=>{}) {
   let cameraMove;
   let stationSelection=()=>{};
   let lineTime=0;
+  let transit=[];
+  let transferAisle=3.25;
   let lastLinePose=-1;
 
   const stageButtons=['Lower-frame prep','Frame assembly','Avionics','Bench test','Final inspection'].map((name,index)=>{
@@ -94,6 +97,7 @@ export function createView(host,onAssetStatus=()=>{}) {
   });
   const lineJobs=new T.Group();
   const jobMeshes=new Map();
+  const shuttleShell=mat(0x477474);
   const jobModels=[];
   const aisle=mat(0xc6c1b7);
   const carrier=mat(0x526e77);
@@ -498,7 +502,7 @@ export function createView(host,onAssetStatus=()=>{}) {
   const shiftIndicators=[];
   function fitLine() {
     const width=lineFocusedStage===null?lineExtent.width:9.5;
-    const height=lineFocusedStage===null?lineExtent.height:lineInput.stages[lineFocusedStage].count*6+1;
+    const height=lineFocusedStage===null?lineExtent.height:(lineInput.stages[lineFocusedStage].count-1)*parallelBayPitch+7;
     camera.zoom=Math.min((camera.right-camera.left)/width,(camera.top-camera.bottom)/height);
   }
   function focusLineStage(index) {
@@ -523,6 +527,15 @@ export function createView(host,onAssetStatus=()=>{}) {
   function cloneOperator() {
     const copy=operator.clone();
     const children=new Map(operator.children.map((child,index)=>[child,copy.children[index]]));
+    const materials=new Map();
+    copy.traverse(object=>{
+      if(!object.material) return;
+      if(!materials.has(object.material)) materials.set(object.material,object.material.clone());
+      object.material=materials.get(object.material);
+      object.material.transparent=true;
+      object.castShadow=false;
+    });
+    copy.userData.lineActorMaterials=[...materials.values()];
     return {
       body:copy,
       upperBody:[torso,head,helmet].map(mesh=>children.get(mesh)),
@@ -551,7 +564,22 @@ export function createView(host,onAssetStatus=()=>{}) {
     glove.position.copy(hand);
   }
 
+  function propeller(root,angle) {
+    const mesh=box(root,0,0,0,.13,.008,.022,steel);
+    mesh.rotation.y=-angle+.3;
+    return mesh;
+  }
+
   function benchTool(stage,x,y,z) {
+    if(stage==='finish') {
+      const pieces=angles.map((angle,index)=>{
+        const mesh=propeller(lineLayout,angle);
+        const rest=V(x-.28+index*.18,y+.006,z+.41);
+        mesh.position.copy(rest);
+        return {mesh,rest,offset:V(Math.cos(angle)*.25,.091,Math.sin(angle)*.25)};
+      });
+      return {pieces};
+    }
     const tool=new T.Group();
     if(stage==='avionics') {
       box(tool,0,.012,0,.062,.024,.05,blue);
@@ -563,68 +591,117 @@ export function createView(host,onAssetStatus=()=>{}) {
     lineLayout.add(tool);
     const rest=V(x+.41,y,z+.30);
     tool.position.copy(rest);
-    return {mesh:tool,rest,targets:(stage==='avionics'?[[0,.025,.05]]
-      :stage==='test'?[[.09,.065,.08]]
-      :[[-.14,.025,.18],[.14,.025,.18]]).map(([dx,dy,dz])=>V(x+dx,y+dy,z+dz))};
+    return {mesh:tool,rest};
   }
 
   function poseBench(marker,progress) {
-    const {mesh,rest,targets}=marker.tool;
-    const attached=handlingFrame(progress,.14,.90);
-    const phase=attached.travel;
-    const step=Math.min(targets.length-1,Math.floor(phase*targets.length));
-    const target=targets[step];
-    // The station times are aggregate. The hand and tool share this display path.
-    const position=mesh.position;
-    if(marker.stage==='avionics') {
-      carryBetween(position,rest,target,phase,.07);
-    } else if(phase<.22) {
-      carryBetween(position,rest,targets[0],phase/.22,.08);
-    } else if(phase>.78) {
-      carryBetween(position,targets.at(-1),rest,(phase-.78)/.22,.08);
-    } else if(targets.length===2&&phase>=.45&&phase<.55) {
-      carryBetween(position,targets[0],targets[1],(phase-.45)/.10,.06);
-    } else position.copy(target);
+    const assembly=marker.workpiece;
+    const {tool}=marker;
+    let reach,mesh;
+    if(tool.pieces) {
+      const step=progress*tool.pieces.length;
+      const selected=Math.min(tool.pieces.length-1,Math.floor(step));
+      for(const [index,piece] of tool.pieces.entries()) {
+        const target=V(0,0,0).copy(assembly).add(piece.offset);
+        const grip=sampleBenchWork(piece.mesh.position,piece.rest,target,clamp(step-index,0,1),{installs:true});
+        if(index===selected) {reach=grip;mesh=piece.mesh;}
+      }
+    } else {
+      const installs=marker.stage==='avionics';
+      const height=installs?.077:marker.stage==='prepare'?.009:.0405;
+      const contact=V(assembly.x+(installs?0:.045),assembly.y+height,assembly.z+(installs?0:.055));
+      mesh=tool.mesh;
+      reach=sampleBenchWork(mesh.position,tool.rest,contact,progress,{installs});
+    }
     const {body,limbs}=marker.attendant;
-    body.position.x=marker.x+(position.x-marker.x)*attached.reach*.58;
-    const wrist=V(body.position.x-position.x,position.y+.049,body.position.z-position.z);
-    const lean=.18*attached.reach;
+    const opacity=ease(progress/.06)*(1-ease((progress-.94)/.06));
+    for(const material of body.userData.lineActorMaterials) {
+      material.opacity=opacity;
+      material.depthWrite=opacity>.98;
+    }
+    const wrist=V(body.position.x-mesh.position.x,mesh.position.y+.047,body.position.z-mesh.position.z);
+    const lean=(tool.pieces?.34:.26)*reach;
     leanBody(marker.attendant.upperBody,lean);
     for(const limb of limbs) {
       const hand=V(limb.sign*.14,1.03,.12);
-      if(limb.sign===1) hand.lerp(wrist,attached.reach);
-      else hand.lerp(V(.13,marker.y+.045,.44),attached.reach*.60);
+      if(limb.sign===1) hand.lerp(wrist,reach);
       setHand(limb,hand,lean);
     }
   }
 
+  const dockRise=.072;
+  function forkDock(x,y,z) {
+    for(const sign of [-1,1]) box(lineLayout,x+sign*.136,y+dockRise/2,z,.062,dockRise,.40,carrierEdge,false);
+  }
+
+  function makeShuttle() {
+    const group=new T.Group();
+    box(group,0,.17,-.82,.57,.15,.48,shuttleShell);
+    for(const x of [-.22,.22]) for(const z of [-1.01,-.63]) {
+      const wheel=cyl(group,x,.069,z,.069,.050,rubber,12);
+      wheel.rotation.z=Math.PI/2;
+    }
+    const lift=box(group,0,.44,-.68,.15,1,.15,steel);
+    const deck=new T.Group();group.add(deck);
+    box(deck,0,0,-.65,.26,.03,.12,shuttleShell);
+    for(const x of [-.062,.062]) box(deck,x,0,-.28,.041,.021,.79,shuttleShell);
+    group.userData.lift=lift;
+    group.userData.deck=deck;
+    return group;
+  }
+
+  function rackSlot(stage,index) {
+    const {waitingX,queuePitch,queueLength}=lineMarkers[stage];
+    return V(waitingX,.71+dockRise,-queueLength/2+.31+index*queuePitch);
+  }
+
+  function partAnchor(location,model) {
+    if(location.kind==='source') return V(-17,.615+dockRise,0);
+    if(location.kind==='shipping') return V(19.8,.57,transferAisle);
+    if(location.kind==='rack') return rackSlot(location.stage,location.slot);
+    if(location.kind==='output') return V(17.04+.72*(location.slot%2),.615+dockRise,-1.44+.72*Math.floor(location.slot/2));
+    const marker=lineMarkers[location.stage].markers[location.slot];
+    if(marker.frameBay) {
+      const origin=marker.frameBay.group.position;
+      return (location.kind==='dispatch'?V(fx+1.68,fy-jobModels[model].userData.supportOffset,fz+.13)
+        :V(-2.05,1.11-jobModels[model].userData.supportOffset,.18)).add(origin);
+    }
+    return V(marker.x,marker.y,marker.z);
+  }
+
   function setLineLayout(input, previousCounts=[]) {
     lineInput=input;
+    transit=[];
     const maxCount=Math.max(...input.stages.map(stage=>stage.count));
-    const halfRows=(maxCount-1)*3;
-    const aisleZ=halfRows+3.25;
-    lineExtent={width:42,height:Math.max((maxCount-1)*6+12,input.buffer*.66+5)};
+    const aisleZ=aislePosition(input);
+    transferAisle=aisleZ;
+    lineExtent={width:43,height:Math.max((maxCount-1)*parallelBayPitch+12,(input.buffer+maxCount)*.66+5)};
     const shared = new Set();
     station.traverse(object => { if (object.geometry) shared.add(object.geometry); });
     lineLayout.traverse(object => {
       if (object.geometry && !shared.has(object.geometry)) object.geometry.dispose();
       if (object.userData.lineIndicator) object.material.dispose();
+      for(const material of object.userData.lineActorMaterials??[]) material.dispose();
     });
     lineLayout.clear();lineMarkers.length=0;
+    for(const job of jobMeshes.values()) disposeShuttle(job);
     lineJobs.clear();jobMeshes.clear();
-    box(lineLayout,0,.012,aisleZ,39,.018,.84,aisle,false);
+    box(lineLayout,0,.012,aisleZ,42,.018,.90,aisle,false);
     for(let x=-18;x<18;x+=1.2) box(lineLayout,x,.026,aisleZ,.54,.004,.025,carrierEdge,false);
     for(const [x,z,w,d] of [[-17,0,1.4,1.25],[17.4,-1.44+.36*(Math.min(10,input.outputCapacity)/2-1),2.1,Math.min(10,input.outputCapacity)*.36+.6]]) {
       box(lineLayout,x,.56,z,w,.11,d,steel);
       for(const dx of [-1,1]) for(const dz of [-1,1]) box(lineLayout,x+dx*(w/2-.12),.26,z+dz*(d/2-.12),.06,.52,.06,dark);
     }
+    forkDock(-17,.615,0);
+    for(let slot=0;slot<Math.min(10,input.outputCapacity);slot++) forkDock(17.04+.72*(slot%2),.615,-1.44+.72*Math.floor(slot/2));
     lineInput.stages.forEach((stage,index)=>{
       const x=(index-2)*7, markers=[];
       const waitingX=x-(stage.id==='frame'?3.9:2.2);
       const queuePitch=.66;
-      const queueLength=Math.max(1.2,input.buffer*queuePitch+.16);
-      if(input.buffer>0) {
+      const queueLength=Math.max(1.2,(input.buffer+(input.timedTransfers?stage.count:0))*queuePitch+.16);
+      if(input.buffer>0||input.timedTransfers) {
         box(lineLayout,waitingX,.67,0,1.04,.08,queueLength,carrierEdge);
+        for(let i=0;i<input.buffer+stage.count;i++) forkDock(waitingX,.71,-queueLength/2+.31+i*queuePitch);
         for(const side of [-1,1]) {
           box(lineLayout,waitingX+side*.52,.76,0,.035,.12,queueLength,steel);
           for(const z of [-queueLength/2+.12,queueLength/2-.12]) box(lineLayout,waitingX+side*.42,.33,z,.06,.66,.06,dark);
@@ -632,7 +709,7 @@ export function createView(host,onAssetStatus=()=>{}) {
       }
       box(lineLayout,x,.012,aisleZ/2,.52,.013,aisleZ,aisle,false);
       for(let unit=0;unit<stage.count;unit++) {
-        const z=(unit-(stage.count-1)/2)*6;
+        const z=(unit-(stage.count-1)/2)*parallelBayPitch;
         if(unit >= (previousCounts[index] ?? Infinity)) box(lineLayout,x,.032,z,stage.id==='frame'?6.6:3.45,.014,5.6,changedBay,false);
         let attendant, tester, frameBay, tool;
         if(stage.id==='frame' && snapshot) {
@@ -643,7 +720,7 @@ export function createView(host,onAssetStatus=()=>{}) {
           box(lineLayout,x,.85,z,1.8,.08,1.15,table);
           for(const dx of [-.75,.75]) for(const dz of [-.43,.43]) box(lineLayout,x+dx,.42,z+dz,.07,.84,.07,steel);
           attendant=cloneOperator();
-          attendant.body.position.set(x+.18,0,z+.71);
+          attendant.body.position.set(x+.094,0,z+.672);
           attendant.body.rotation.y=Math.PI;
           attendant.body.visible=false;
           lineLayout.add(attendant.body);
@@ -667,37 +744,50 @@ export function createView(host,onAssetStatus=()=>{}) {
         const indicator=cyl(lineLayout,x+(stage.id==='frame'?2.8:.85),stage.id==='frame'?1.58:1.02,z,.11,.07,mat(0x79807d),12);
         indicator.userData.lineIndicator=true;
         const frameFixture=stage.id==='frame';
-        const support=stage.id==='finish'?.934:stage.id==='avionics'?.917:.89;
-        if(attendant) tool=benchTool(stage.id,x,support,z);
+        const deckHeight=stage.id==='finish'?.934:stage.id==='avionics'?.917:.89;
+        const support=deckHeight+(frameBay?0:dockRise);
+        if(attendant) {
+          forkDock(x,deckHeight,z);
+          tool=benchTool(stage.id,x,deckHeight,z);
+        }
         markers.push({indicator,attendant,tester,frameBay,tool,stage:stage.id,x:frameFixture?x+fx:x,y:frameFixture?fy:support,z:frameFixture?z+fz:z,frameFixture});
       }
-      lineMarkers.push({markers,waitingX,queuePitch});
+      lineMarkers.push({markers,waitingX,queuePitch,queueLength});
     });
     if(cameraMode==='line') {fitLine();camera.updateProjectionMatrix();}
     needsRender=true;
+  }
+
+  function disposeShuttle(job) {
+    job.userData.shuttle.traverse(object=>object.geometry?.dispose());
   }
 
   function setLineState(snapshot) {
     if(!lineInput) return;
     lineTime=snapshot.time;
     const visible=new Set();
-    function placeJob(id,stage,x,support,z,frameFixture=false,scale=1) {
+    transit=[];
+    function placeJob(id,model,anchor) {
       visible.add(id);
       let job=jobMeshes.get(id);
       if(!job) {
         job=new T.Group();
-        for(const model of jobModels) job.add(model.clone());
+        const models=jobModels.map(model=>model.clone());
+        const shuttle=makeShuttle();
+        shuttle.visible=false;
+        job.add(...models,shuttle);
+        job.userData={models,shuttle};
         lineJobs.add(job);
         jobMeshes.set(id,job);
       }
-      job.children.forEach((model,index)=>model.visible=index===stage);
-      job.scale.setScalar(scale);
-      job.position.set(x,frameFixture?support:support+jobModels[stage].userData.supportOffset*scale,z);
+      job.userData.models.forEach((mesh,index)=>mesh.visible=index===model);
+      job.userData.shuttle.visible=false;
+      job.position.set(anchor.x,anchor.y+jobModels[model].userData.supportOffset,anchor.z);
+      return job;
     }
     snapshot.stations.forEach((stage,index)=>{
       const layout=lineMarkers[index];
-      const queueLength=Math.max(1.2,lineInput.buffer*layout.queuePitch+.16);
-      stage.queue.forEach((id,i)=>placeJob(id,index,layout.waitingX,.71,-queueLength/2+.31+i*layout.queuePitch));
+      stage.queue.forEach((id,i)=>placeJob(id,index,rackSlot(index,stage.queueSlots[i])));
       stage.units.forEach((unit,i)=>{
         const marker=layout.markers[i];
         const fault=['repair','repair-wait','blocked','scrap-handling'].includes(unit.state);
@@ -705,20 +795,24 @@ export function createView(host,onAssetStatus=()=>{}) {
         marker.indicator.material.color.setHex(fault?0xb64334:wait?0xd39a32:unit.state==='idle'?0x79807d:0x397755);
         if(marker.frameBay) {
           marker.phase=unit.frame;
-          marker.job=unit.job;
+          marker.job=unit.state==='transfer'||unit.state==='loading'?null:unit.job;
+          marker.transfer=undefined;
         }
         if(marker.attendant) {
-          marker.attendant.body.visible=unit.resource==='operator';
-          marker.task=unit.resource==='operator'?unit:null;
-          if(!marker.task) {
-            marker.tool.mesh.position.copy(marker.tool.rest);
-            marker.tool.mesh.visible=marker.stage!=='avionics'||unit.job===null;
-          } else marker.tool.mesh.visible=true;
+          const busy=unit.job!==null&&unit.resource==='operator'&&unit.state==='working';
+          const holds=unit.heldProgress!==null&&unit.heldProgress!==undefined;
+          marker.attendant.body.visible=busy||holds;
+          marker.task=busy?unit:holds?{progress:unit.heldProgress,duration:1,remaining:0}:null;
+          const objects=marker.tool.pieces??[marker.tool];
+          for(const {mesh,rest} of objects) {
+            if(!marker.task) mesh.position.copy(rest);
+            mesh.visible=Boolean(marker.task)||!['avionics','finish'].includes(marker.stage)||unit.job===null;
+          }
         }
         if(marker.tester) marker.tester.visible=unit.state==='working'&&unit.resource==='machine';
-        if(unit.job!==null&&!marker.frameBay) {
+        if(unit.job!==null&&!marker.frameBay&&!['transfer','loading'].includes(unit.state)) {
           const model=['blocked','rework','scrap-handling'].includes(unit.state)?index+1:index;
-          placeJob(unit.job,model,marker.x,marker.y,marker.z,marker.frameFixture,marker.frameFixture?1:1.28);
+          marker.workpiece=placeJob(unit.job,model,V(marker.x,marker.y,marker.z)).position;
         }
       });
       const working=stage.units.some(unit=>unit.state==='working');
@@ -728,11 +822,26 @@ export function createView(host,onAssetStatus=()=>{}) {
         (lineInput.buffer?' · '+stage.queued+'/'+lineInput.buffer:'');
     });
     const pickup=Math.floor(snapshot.time/lineInput.pickupInterval)*lineInput.pickupInterval;
-    snapshot.output.filter(item=>item.time>=pickup).slice(-10).forEach(({id},i)=>{
-      placeJob(id,5,17.04+.72*(i%2),.615,-1.44+.72*Math.floor(i/2),false,1.12);
+    snapshot.output.filter(item=>item.time>=pickup&&(item.slot??0)<10).slice(-10).forEach(({id,slot},i)=>{
+      placeJob(id,5,partAnchor({kind:'output',slot:slot??i},5));
     });
+    for(const transfer of snapshot.transfers) {
+      const {from,to}=transfer;
+      const model=from.kind==='dispatch'?from.stage+1:to.stage??5;
+      const start=partAnchor(from,model),end=partAnchor(to,model);
+      const existing=jobMeshes.get(transfer.job)?.userData.route;
+      const route=existing?.start===transfer.start?existing: {
+        start:transfer.start,path:routeForHandoff(lineInput,from,to,start,end),
+      };
+      const job=placeJob(transfer.job,model,start);
+      job.userData.route=route;
+      transit.push({...transfer,job,model,path:route.path});
+      const frame=[from,to].find(location=>location.stage===1&&['bench','dispatch'].includes(location.kind));
+      if(frame) lineMarkers[1].markers[frame.slot].transfer=transfer;
+    }
     for(const [id,job] of jobMeshes) if(!visible.has(id)) {
       lineJobs.remove(job);
+      disposeShuttle(job);
       jobMeshes.delete(id);
     }
     needsRender=true;
@@ -749,8 +858,29 @@ export function createView(host,onAssetStatus=()=>{}) {
       if(marker.frameBay) {
         const phase=marker.phase;
         const time=phase?phase.time+phase.rate*Math.min(elapsed,phase.remaining):0;
-        marker.frameBay.draw(marker.job,time);
+        const doors=marker.transfer;
+        marker.frameBay.draw(marker.job,time,doors?transportProgress(simulatedTime,doors.start,doors.end).gate:0);
       }
+    }
+    for(const move of transit) {
+      const {job,model,path,start,end}=move;
+      const sample=transportProgress(simulatedTime,start,end);
+      const position=path.getPoint(sample.position,job.position);
+      const platform=position.y;
+      job.position.y+=jobModels[model].userData.supportOffset;
+      const {shuttle}=job.userData;
+      shuttle.visible=true;
+      const leavingDock=move.from.kind!=='source'&&move.from.kind!=='output';
+      shuttle.rotation.y=shuttleYaw(path,sample.position,leavingDock);
+      shuttle.position.y=-job.position.y;
+      const frameDeparture=move.from.kind==='dispatch'&&move.from.stage===1;
+      const frameArrival=move.to.kind==='bench'&&move.to.stage===1;
+      const forkOffset=frameDeparture?.158*(1-ease(sample.position/.18))
+        :frameArrival?.158*ease((sample.position-.82)/.18):0;
+      shuttle.userData.deck.position.y=platform+forkOffset-.0105;
+      const height=Math.max(.10,platform+forkOffset-.32);
+      shuttle.userData.lift.position.y=.30+height/2;
+      shuttle.userData.lift.scale.y=height;
     }
   }
 
@@ -770,15 +900,20 @@ export function createView(host,onAssetStatus=()=>{}) {
       if(moving.has(object)) bind(object,copy);
     }
     const idle=new Cell({auto});
-    let previousJob=null, previousTime=-1, replay=createFrameReplay(auto);
+    let previousJob=null, previousTime=-1, previousGate=-1, replay=createFrameReplay(auto);
     return {
       group,
-      draw(job,time) {
-        if(job===previousJob&&time===previousTime) return;
+      draw(job,time,transferGate=0) {
+        if(job===previousJob&&time===previousTime&&previousGate===transferGate) return;
         if(job!==previousJob&&job!==null) replay=createFrameReplay(auto);
         previousJob=job;
         previousTime=time;
+        previousGate=transferGate;
         paintFrame(job===null?idle:replay.seek(time),job!==null);
+        if(transferGate>0) {
+          gate.rotation.y=-Math.PI/2*transferGate;
+          operator.position.x+=.84*transferGate;
+        }
         for(const [source,target] of pairs) {
           target.position.copy(source.position);
           target.quaternion.copy(source.quaternion);
@@ -935,6 +1070,7 @@ export function createView(host,onAssetStatus=()=>{}) {
   }
 
   function paintFrame(cell,hasKit) {
+    operator.visible=true;
     const op=cell.op;
     const executing=cell.inFlight;
     const gripAt=op?.resource==='operator'&&parts.includes(op.key)? .29:gripFraction;
@@ -950,7 +1086,7 @@ export function createView(host,onAssetStatus=()=>{}) {
     }
     for(const key of parts){
       const obj=objects[key], placed=cell.parts[key]!=='tray', pos=placement[key];
-      obj.visible=hasKit;
+      obj.visible=hasKit||key!=='base';
       obj.position.copy(placed?pos:inputs[key]);
       const ai=key.startsWith('arm')?Number(key.at(-1)):-1;
       obj.rotation.y=ai<0?0:placed?-angles[ai]:0;

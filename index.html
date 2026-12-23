@@ -24,7 +24,6 @@
         <button class="primary" id="product-toggle" type="button" aria-controls="product-parts" aria-expanded="false">Explode view</button>
         <button id="product-playback" type="button" hidden>Pause animation</button>
       </div>
-      <a href="#station" id="see-line">Open production dashboard</a>
       <ol id="product-parts" class="product-parts" aria-label="Drone components" hidden></ol>
     </div>
   </div>
@@ -142,7 +141,7 @@
         <button type="button" id="frame-prev" aria-label="Previous animation frame">−1 frame</button>
         <button type="button" id="frame-next" aria-label="Next animation frame">+1 frame</button>
       </div>
-      <label>Replay speed<select id="line-speed"><option value="1">1×</option><option value="15">15×</option><option value="30" selected>30×</option><option value="120">120×</option></select></label>
+      <label>Replay speed<select id="line-speed"><option value="1">1×</option><option value="5" selected>5×</option><option value="15">15×</option><option value="30">30×</option><option value="120">120×</option></select></label>
       <label class="replay-time">Shift time<input id="line-time" type="range" min="0" max="25200" value="0" step="1"></label>
       <output id="line-clock">0.0 min</output>
     </div>
@@ -183,7 +182,7 @@
     </section>
     </div>
     <ol id="line-flow" class="line-flow" aria-label="Assembly sequence"></ol>
-    <p id="line-transfer-note">The line replay shows station and buffer locations. Travel between stations is instantaneous in the model.</p>
+    <p id="line-transfer-note">Transfer time uses the aisle route, an assumed 1.5 m/s peak shuttle speed, and 3 s of docking allowance. Each transfer has a shuttle available.</p>
   </section>
 
   <aside class="panel cell-monitor" aria-label="Run monitor">

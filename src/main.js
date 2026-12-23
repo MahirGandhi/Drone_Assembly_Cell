@@ -385,10 +385,6 @@ function openDashboard() {
   station.focus({preventScroll:true});
   station.scrollIntoView({block:'start',behavior:'instant'});
 }
-byId('see-line').addEventListener('click',event=>{
-  event.preventDefault();
-  openDashboard();
-});
 byId('workspace-line').onclick=()=>lineStudy.focus();
 byId('line-camera').onclick=()=>{lineStudy.focus();view?.setCamera('line');};
 pages=initPages({onOpenDashboard:openDashboard,onLeaveSimulator(){lineStudy.pause();shiftPlaying=false;byId('shift-play').textContent='Play shift';if(['running','waiting'].includes(cell.status)){cell.stop();refresh();}}});
