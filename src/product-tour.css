@@ -41,6 +41,7 @@
   list-style:none;
 }
 .product-part-label { display:block; min-height:37px; font-size:13px; }
+.product-part-label small { display:block; margin-top:2px; font-size:.85em; font-weight:400; }
 .product-parts button {
   background:var(--page);
   color:var(--ink);

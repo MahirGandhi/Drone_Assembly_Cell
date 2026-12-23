@@ -44,6 +44,8 @@ Part labels now appear automatically after the reveal. The desktop intro uses a 
 
 The live reveal starts as soon as the renderer is ready. The static image is reserved for fallback. Revert **Remove the static frame before the drone reveal** to undo this fix.
 
+Exploded-view labels again show the assembly station alongside the part name. On narrow screens, labels follow the assembly sequence. Revert **Restore assembly stages on exploded-view labels** to undo this change.
+
 ## Reverse selected changes
 
 Create a rollback branch from an up-to-date `main`. Use `git revert <commit>` to create a new commit that reverses a selected change. Start with newer commits when reversing multiple cycles. Cycles 2–4 share interface elements, so undoing an earlier cycle independently can require conflict resolution or a compatibility fix. Run `npm test` and `npm run build` before merging the rollback branch through GitHub.

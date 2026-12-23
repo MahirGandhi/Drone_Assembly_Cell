@@ -3,13 +3,13 @@ import './product-tour.css';
 
 // Group the visible hardware by the station that installs it.
 const labels = [
-  {id:'screws', name:'Frame fasteners', station:'Frame assembly', stage:1, side:'left', purpose:'The screws and nuts hold the frame plates against the four arms.'},
-  {id:'props', name:'Propellers', station:'Final assembly', stage:4, side:'left', purpose:'Each propeller turns motor rotation into lift.'},
-  {id:'tubes', name:'Motor and arm modules', station:'Frame assembly', stage:1, side:'left', purpose:'The arms hold the four motors in position around the frame.'},
   {id:'power', name:'Power board', station:'Lower-frame prep', stage:0, side:'left', purpose:'It distributes battery power to the drone’s electronics and motor controls.'},
-  {id:'controller', name:'Flight controller', station:'Avionics', stage:2, side:'right', purpose:'It reads the sensors and adjusts the motor speeds to keep the drone stable.'},
-  {id:'top', name:'Frame plates', station:'Frame assembly', stage:1, side:'right', purpose:'The plates sandwich the four arms and provide mounting surfaces for the electronics.'},
   {id:'landing', name:'Landing gear', station:'Lower-frame prep', stage:0, side:'right', purpose:'It supports the drone on the ground and keeps the frame clear of the surface.'},
+  {id:'tubes', name:'Motor and arm modules', station:'Frame assembly', stage:1, side:'left', purpose:'The arms hold the four motors in position around the frame.'},
+  {id:'top', name:'Frame plates', station:'Frame assembly', stage:1, side:'right', purpose:'The plates sandwich the four arms and provide mounting surfaces for the electronics.'},
+  {id:'screws', name:'Frame fasteners', station:'Frame assembly', stage:1, side:'left', purpose:'The screws and nuts hold the frame plates against the four arms.'},
+  {id:'controller', name:'Flight controller', station:'Avionics', stage:2, side:'right', purpose:'It reads the sensors and adjusts the motor speeds to keep the drone stable.'},
+  {id:'props', name:'Propellers', station:'Final assembly', stage:4, side:'left', purpose:'Each propeller turns motor rotation into lift.'},
 ];
 
 export function initProductTour({onStation}) {
@@ -50,7 +50,11 @@ export function initProductTour({onStation}) {
     button.type='button';
     button.dataset.component=part.id;
     button.className='product-part-label';
-    button.textContent=part.name;
+    const name = document.createElement('span');
+    name.textContent = part.name;
+    const station = document.createElement('small');
+    station.textContent = part.station;
+    button.append(name, station);
     button.setAttribute('aria-pressed','false');
     button.addEventListener('click',()=>selectPart(part));
     const row = document.createElement('li');
