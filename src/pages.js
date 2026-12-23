@@ -31,7 +31,7 @@ function renderComponentProcess() {
   document.getElementById('component-process').innerHTML = '<table><thead><tr><th scope="col">Incoming part or subassembly</th><th scope="col">Assembly operation</th><th scope="col">Quality requirement</th><th scope="col">Proposed check</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>';
 }
 
-export function initPages({onLeaveSimulator,onOpenDashboard}) {
+export function initPages({onLeaveSimulator,onOpenDashboard,onOpenFault}) {
   const simulator = document.getElementById('simulator-page');
   const basis = document.getElementById('engineering-basis');
   renderComponentProcess();
@@ -51,11 +51,28 @@ export function initPages({onLeaveSimulator,onOpenDashboard}) {
     heading.focus({preventScroll:true});
     window.scrollTo({top:0,behavior:'instant'});
   }
-  document.getElementById('open-simulator').onclick = () => show('simulator');
-  document.getElementById('open-basis').onclick = () => show('basis');
+  function navigate(page) {
+    const hash=page==='basis'?'#how':'';
+    if(location.hash!==hash) history.pushState(null,'',location.pathname+location.search+hash);
+    show(page);
+  }
+  function followAddress() {
+    const page=location.hash==='#how'?'basis':'simulator';
+    if(document.body.dataset.page!==page) show(page);
+    const anchor=location.hash==='#setup-comparison'?document.getElementById('setup-comparison'):null;
+    anchor?.scrollIntoView({block:'start'});
+  }
+  window.addEventListener('popstate',followAddress);
+  followAddress();
+  document.getElementById('open-simulator').onclick = () => navigate('simulator');
+  document.getElementById('open-basis').onclick = () => navigate('basis');
   document.getElementById('how-dashboard').onclick = () => {
-    show('simulator');
+    navigate('simulator');
     onOpenDashboard();
+  };
+  document.getElementById('how-fault').onclick = () => {
+    navigate('simulator');
+    onOpenFault();
   };
 }
 

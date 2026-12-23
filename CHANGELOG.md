@@ -30,6 +30,10 @@ Revert **Animate assembly flow and the frame workcell** to undo this review pass
 
 The first kit now travels on a lift pallet from pickup through prep to the frame input buffer. The replay shows the operator placing the lower-frame components and seating the driver on a power-board fastener. To undo this pass, revert the commit titled **Rebuild the lower-frame preparation cycle**. [Verification notes](docs/reviews/portfolio-release.md#lower-frame-preparation-motion)
 
+## Guided frame replay and shift comparison
+
+The first screen links to one recorded frame handoff and a three-setup shift comparison. The comparison now supports a shared production pause. How shows the fixture and its CAD findings. Revert **Lead with the frame handoff and shift decision** to undo this pass. [Verification notes](docs/reviews/portfolio-release.md#follow-one-frame-and-compare-setups)
+
 ## Reverse selected changes
 
 Create a rollback branch from an up-to-date `main`. Use `git revert <commit>` to create a new commit that reverses a selected change. Start with newer commits when reversing multiple cycles. Cycles 2–4 share interface elements, so undoing an earlier cycle independently can require conflict resolution or a compatibility fix. Run `npm test` and `npm run build` before merging the rollback branch through GitHub.

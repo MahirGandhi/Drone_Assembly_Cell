@@ -13,22 +13,46 @@
 <div id="simulator-page">
 <section class="product-tour" id="product-tour" data-expanded="false" aria-labelledby="product-tour-title">
   <div class="product-plate">
-    <div class="product-art" id="product-scene">
-      <img id="product-poster" src="/models/x500-assembled.webp" alt="X500 reference drone in assembled configuration" width="900" height="690">
-      <div id="product-callouts" aria-hidden="true"></div>
-    </div>
     <div class="product-intro">
       <h1 id="product-tour-title">X500 Drone Assembly Line</h1>
-      <p>I designed a five-station line to assemble an X500 drone from purchased parts and tested how staffing, equipment, and production losses affect output.</p>
+      <p>I designed a five-station assembly line and modeled what it would take to build 105 drones in one shift.</p>
+      <div class="project-actions">
+        <button class="primary" type="button" id="follow-project-frame" disabled>Follow one frame</button>
+        <a href="#setup-comparison">Compare line setups</a>
+      </div>
+      <p id="hero-comparison" aria-live="polite">Calculating the shift comparison…</p>
+    </div>
+    <div class="product-model">
+      <div class="product-art" id="product-scene">
+        <img id="product-poster" src="/models/x500-assembled.webp" alt="X500 reference drone in assembled configuration" width="900" height="690">
+        <div id="product-callouts" aria-hidden="true"></div>
+      </div>
       <div class="product-controls">
-        <button class="primary" id="product-toggle" type="button" aria-controls="product-parts" aria-expanded="false">Explode view</button>
-        <button id="product-playback" type="button" hidden>Pause animation</button>
+        <button id="product-toggle" type="button">Explode view</button>
+        <button id="product-playback" type="button" hidden>Pause reveal</button>
+        <button id="product-components" type="button" aria-expanded="false" aria-controls="product-parts">Explore parts</button>
       </div>
       <ol id="product-parts" class="product-parts" aria-label="Drone components" hidden></ol>
+      <div id="product-part-detail" hidden>
+        <p><strong id="product-part-name"></strong> <span id="product-part-purpose"></span></p>
+        <button id="product-part-station" type="button"></button>
+      </div>
     </div>
   </div>
 </section>
 <main id="simulation-workspace">
+  <section id="setup-comparison" aria-labelledby="setup-comparison-title" tabindex="-1">
+    <div class="setup-heading">
+      <div><h2 id="setup-comparison-title">Can the line build 105 drones?</h2><p id="setup-comparison-context"></p></div>
+      <label>Pause halfway through the shift<select id="setup-pause" disabled>
+        <option value="0">No pause</option><option value="5">5 minutes</option><option value="10">10 minutes</option>
+        <option value="15">15 minutes</option><option value="30">30 minutes</option>
+      </select></label>
+    </div>
+    <p id="setup-comparison-status" role="status">Calculating simulated output…</p>
+    <div id="setup-results" class="setup-results"></div>
+  </section>
+
   <nav class="workspace-tabs" aria-label="Manufacturing workspace"><button id="workspace-cell" type="button" aria-pressed="false">Frame assembly cell</button><button id="workspace-line" type="button" aria-pressed="true">Assembly line</button></nav>
 
   <section class="controls" id="station-controls" aria-label="Station controls">
@@ -49,6 +73,7 @@
         <div class="actions"><button id="estop">Emergency stop</button><button id="ack" disabled>Acknowledge stop</button>
         <label class="guided-option"><input id="guided" type="checkbox">Confirm operator steps</label></div>
       </details>
+      <p id="fault-launch-status" role="status" hidden></p>
       <button id="confirm" hidden>Confirm operator work</button>
       <div id="recovery" hidden>
         <p id="reason"></p>
@@ -144,6 +169,11 @@
         <button id="line-camera" aria-pressed="true">Reset line view</button>
       </div>
     </div>
+    <section id="guided-handoff" aria-labelledby="guided-title" hidden tabindex="-1">
+      <div class="guided-heading"><h2 id="guided-title"></h2><button id="guided-close" type="button">Back to shift</button></div>
+      <nav id="guided-steps" aria-label="Follow the frame"></nav>
+      <p id="guided-event" role="status"></p>
+    </section>
     <div class="line-playback" id="line-playback" hidden>
       <button type="button" id="line-play">Play shift</button>
       <button type="button" id="line-step" hidden>Next operation</button>
@@ -163,6 +193,7 @@
     <div class="viewport">
       <div id="scene"></div>
       <div id="scene-stations" aria-label="Workstations on the floor"></div>
+      <span id="tracked-frame" aria-hidden="true" hidden></span>
       <div id="frame-replay-readout" hidden><strong id="frame-replay-job"></strong><span id="frame-replay-operation"></span></div>
       <div id="scene-readout" hidden><strong id="scene-step"></strong><span id="scene-feedback"></span></div>
       <div class="station-bottom">
@@ -192,7 +223,7 @@
     </section>
     </div>
     <ol id="line-flow" class="line-flow" aria-label="Assembly sequence"></ol>
-    <p id="line-transfer-note">Transfer time uses the aisle route, an assumed 1.5 m/s peak shuttle speed, and 3 s of docking allowance. Each transfer has a shuttle available.</p>
+    <p id="line-transfer-note">The model times each carrier route and assumes a carrier is available for every transfer. The prep route includes lifting, turning and docking.</p>
   </section>
 
   <aside class="panel cell-monitor" aria-label="Run monitor">
@@ -204,7 +235,7 @@
       <div><small>GOOD FRAMES AT OUTPUT</small><strong id="good-output">0</strong></div>
       <div><small>SCREWS SCRAPPED</small><strong id="scrapped-screws">0</strong></div>
     </div>
-    <div class="logs"><h2>Event log</h2><ol id="events"><li>Waiting for cycle start.</li></ol></div>
+    <div class="logs"><h2>Event log</h2><p id="fault-outcome" hidden></p><ol id="events"><li>Waiting for cycle start.</li></ol></div>
   </aside>
   <section id="station-details" aria-label="Selected station" hidden>
     <h3 id="station-detail-name"></h3><p id="station-detail-state"></p>
@@ -246,8 +277,19 @@
     </div>
     <div id="how-results"></div>
   </section>
+  <figure class="fixture-proof">
+    <img src="/models/x500-fixture-evidence.png" width="1000" height="490" alt="Top view of the X500 plate with 16 fastening axes, and a section showing a frame supported, located and held below the driver">
+    <figcaption>
+      <h2>Hold the frame. Check all 16 joints.</h2>
+      <p>The fixture concept supports and locates the plate, holds the nuts below it, and leaves room for the driver above.</p>
+      <p><strong>CAD check.</strong> The simplified driver probes cleared all 16 axes. The upper plate showed four overlaps as it reached its seat.</p>
+      <p><strong>Physical check.</strong> Try the actual plate, arms, leads and driver in the fixture before committing to the sequence.</p>
+      <a href="https://github.com/MahirGandhi/Drone_Assembly_Cell/blob/main/docs/engineering/reference-access.md">Read the CAD check</a>
+    </figcaption>
+  </figure>
   <div class="how-actions">
     <button id="how-dashboard" type="button" class="primary">Open line simulator</button>
+    <button id="how-fault" type="button">Try a missing nut</button>
   </div>
   <details class="engineering-status how-method">
     <summary>Model notes and sources</summary>
@@ -291,7 +333,7 @@
     <details class="engineering-status">
       <summary>Fixture and assembly evidence</summary>
       <p>The prepared lower assembly includes mounting rails, landing gear, a battery deck and power-board envelopes. Sixteen joint axes come from the reference STEP. The fixture, clamps and tool remain concepts.</p>
-      <p>Open gate: the reference CAD reports four intersections at upper-plate seating. Sixteen idealized tool probes cleared the plate and arms; actual driver, clamps, wiring and extraction still need checking. No qualified tightening torque is assigned.</p>
+      <p>Unresolved CAD check: the reference model reports four intersections at upper-plate seating. Sixteen idealized tool probes cleared the plate and arms; actual driver, clamps, wiring and extraction still need checking. No qualified tightening torque is assigned.</p>
     </details>
   </details>
 </section>

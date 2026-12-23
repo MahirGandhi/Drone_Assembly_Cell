@@ -3,16 +3,16 @@ import './product-tour.css';
 
 // Group the visible hardware by the station that installs it.
 const labels = [
-  {id:'screws', name:'Frame fasteners', station:'Frame assembly', side:'left'},
-  {id:'props', name:'Propellers', station:'Final assembly', side:'left'},
-  {id:'tubes', name:'Motor and arm modules', station:'Frame assembly', side:'left'},
-  {id:'power', name:'Power board', station:'Lower-frame prep', side:'left'},
-  {id:'controller', name:'Flight controller', station:'Avionics', side:'right'},
-  {id:'top', name:'Frame plates', station:'Frame assembly', side:'right'},
-  {id:'landing', name:'Landing gear', station:'Lower-frame prep', side:'right'},
+  {id:'screws', name:'Frame fasteners', station:'Frame assembly', stage:1, side:'left', purpose:'The screws and nuts hold the frame plates against the four arms.'},
+  {id:'props', name:'Propellers', station:'Final assembly', stage:4, side:'left', purpose:'Each propeller turns motor rotation into lift.'},
+  {id:'tubes', name:'Motor and arm modules', station:'Frame assembly', stage:1, side:'left', purpose:'The arms hold the four motors in position around the frame.'},
+  {id:'power', name:'Power board', station:'Lower-frame prep', stage:0, side:'left', purpose:'It distributes battery power to the drone’s electronics and motor controls.'},
+  {id:'controller', name:'Flight controller', station:'Avionics', stage:2, side:'right', purpose:'It reads the sensors and adjusts the motor speeds to keep the drone stable.'},
+  {id:'top', name:'Frame plates', station:'Frame assembly', stage:1, side:'right', purpose:'The plates sandwich the four arms and provide mounting surfaces for the electronics.'},
+  {id:'landing', name:'Landing gear', station:'Lower-frame prep', stage:0, side:'right', purpose:'It supports the drone on the ground and keeps the frame clear of the surface.'},
 ];
 
-export function initProductTour() {
+export function initProductTour({onStation}) {
   const section = document.getElementById('product-tour');
   const host = document.getElementById('product-scene');
   const poster = document.getElementById('product-poster');
@@ -20,41 +20,68 @@ export function initProductTour() {
   const callouts = document.getElementById('product-callouts');
   const toggle = document.getElementById('product-toggle');
   const playback = document.getElementById('product-playback');
+  const explore = document.getElementById('product-components');
+  const detail = document.getElementById('product-part-detail');
+  const stationButton = document.getElementById('product-part-station');
   let autoplay = false;
   let expanded = false;
+  let exploring = false;
+  let selected;
   let view;
+
+  function selectPart(part) {
+    selected=part;
+    document.getElementById('product-part-name').textContent=part.name;
+    document.getElementById('product-part-purpose').textContent=part.purpose;
+    stationButton.textContent='See '+part.station.toLowerCase();
+    detail.hidden=false;
+    for(const button of section.querySelectorAll('[data-component]')) {
+      button.setAttribute('aria-pressed',String(button.dataset.component===part.id));
+    }
+  }
+  stationButton.onclick=()=>{if(selected) onStation(selected.stage);};
 
   const svgNS = 'http://www.w3.org/2000/svg';
   const leaders = document.createElementNS(svgNS, 'svg');
   leaders.setAttribute('viewBox', '0 0 100 100');
   leaders.setAttribute('preserveAspectRatio', 'none');
   callouts.append(leaders);
-  const markers = labels.map(({name, station, side}) => {
+  const markers = labels.map(part => {
+    const button = document.createElement('button');
+    button.type='button';
+    button.dataset.component=part.id;
+    button.className='product-part-label';
+    button.textContent=part.name;
+    button.setAttribute('aria-pressed','false');
+    button.addEventListener('click',()=>selectPart(part));
     const row = document.createElement('li');
-    row.className = 'product-part-label';
-    const title = document.createElement('strong');
-    title.textContent = name;
-    const detail = document.createElement('small');
-    detail.textContent = station;
-    row.append(title, detail);
+    row.append(button);
     list.append(row);
-    const marker = document.createElement('div');
-    marker.className = row.className;
-    marker.dataset.side = side;
-    marker.append(title.cloneNode(true), detail.cloneNode(true));
+    const marker = button.cloneNode(true);
+    marker.tabIndex=-1;
+    marker.dataset.side=part.side;
+    marker.addEventListener('click',()=>selectPart(part));
     const leader = document.createElementNS(svgNS, 'polyline');
     leaders.append(leader);
     callouts.append(marker);
     return {marker, leader};
   });
 
+  function showParts() {
+    list.hidden=!exploring||!expanded;
+    detail.hidden=list.hidden||!selected;
+    section.dataset.exploring=String(exploring);
+    explore.setAttribute('aria-expanded',String(!list.hidden));
+    explore.textContent=list.hidden?'Explore parts':'Hide parts';
+  }
+
   function showPose(value) {
     expanded = value;
     callouts.removeAttribute('data-ready');
     section.dataset.expanded = String(value);
-    toggle.setAttribute('aria-expanded', String(value));
+    toggle.setAttribute('aria-pressed', String(value));
     toggle.textContent = value ? 'Assemble' : 'Explode view';
-    list.hidden = !value;
+    showParts();
   }
 
   function updatePoster() {
@@ -120,5 +147,10 @@ export function initProductTour() {
     showPose(true);
     updatePoster();
   }
+  explore.addEventListener('click',()=>{
+    exploring=list.hidden;
+    if(exploring&&!expanded) toggleAssembly();
+    showParts();
+  });
   toggle.addEventListener('click', toggleAssembly);
 }

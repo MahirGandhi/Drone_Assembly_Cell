@@ -99,6 +99,15 @@ export function createView(host,onAssetStatus=()=>{}) {
   });
   const lineJobs=new T.Group();
   const jobMeshes=new Map();
+  const frameTag=document.getElementById('tracked-frame');
+  let trackedFrame=null;
+
+  function trackFrame(id) {
+    trackedFrame=id;
+    frameTag.hidden=true;
+    if(id!==null) frameTag.textContent='Frame '+id;
+    needsRender=true;
+  }
   const shuttleShell=mat(0x477474);
   const prepGlove=mat(0xc7a778);
   const jobModels=[];
@@ -1233,6 +1242,13 @@ export function createView(host,onAssetStatus=()=>{}) {
       button.style.left=clamp(50+point.x*50,margin,100-margin)+'%';
       button.style.top=(50-point.y*50)+'%';
     });
+    const tracked=cameraMode==='line'&&jobMeshes.get(trackedFrame);
+    const tagPosition=tracked&&tracked.position.clone().add(V(0,.47,0)).project(camera);
+    frameTag.hidden=!tagPosition||Math.abs(tagPosition.x)>.94||Math.abs(tagPosition.y)>.94;
+    if(!frameTag.hidden) {
+      frameTag.style.left=clamp((tagPosition.x+1)*50,7,93)+'%';
+      frameTag.style.top=(1-tagPosition.y)*50+'%';
+    }
     lastRender=now;
     needsRender=false;
     motionDirty=false;
@@ -1430,5 +1446,5 @@ export function createView(host,onAssetStatus=()=>{}) {
       }
     }
   }
-  return {animate,setCamera,setLayout,highlight,setSupplyPlacement,setShiftState,setLineLayout,setLineState,focusLineStage,setStationSelection(handle){stationSelection=handle;}};
+  return {animate,setCamera,setLayout,highlight,setSupplyPlacement,setShiftState,setLineLayout,setLineState,focusLineStage,trackFrame,setStationSelection(handle){stationSelection=handle;}};
 }

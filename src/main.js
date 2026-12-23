@@ -7,6 +7,7 @@ import asset from '../data/asset-manifest.json';
 import {checkSupplyPlacement,supplyPositions} from './supply-layout.js';
 import {initLineStudy} from './line-study.js';
 import {initPages,renderHowBaseline} from './pages.js';
+import {initReferenceComparison} from './line-reference.js';
 import './usability.css';
 
 const byId=id=>document.getElementById(id);
@@ -40,6 +41,7 @@ let cameraKey='iso';
 let liveCamera='iso';
 let guidedCamera=false;
 function reset() {
+  byId('fault-launch-status').hidden=true;
   cell=new Cell({auto:byId('mode').value==='auto',fault:byId('fault').value,guided:byId('guided').checked});
   lastTick=performance.now();
   rendered=-1;
@@ -101,6 +103,13 @@ function refresh() {
   byId('mode').disabled=byId('fault').disabled=byId('guided').disabled=cell.status!=='ready'||cell.stopLatched;
   if(rendered!==cell.history.length) {
     rendered=cell.history.length;
+    const lastHold=cell.history.findLast(event=>event.type==='held');
+    const outcome=byId('fault-outcome');
+    outcome.hidden=!lastHold;
+    if(lastHold) {
+      const result=cell.status==='complete'?' Frame accepted after recovery.':cell.status==='held'?' Frame held.':' Recovery in progress.';
+      outcome.textContent=lastHold.time.toFixed(1)+' s · '+lastHold.text.replace(/[.!?]$/,'')+'.'+result;
+    }
     const entries=cell.history.slice(-9).reverse().map(e=>{
       const row=document.createElement('li');
       row.textContent=e.time.toFixed(1)+' s  '+e.text+(e.joint!==undefined?' [J'+String(e.joint+1).padStart(2,'0')+']':'');
@@ -118,10 +127,11 @@ byId('run').onclick=()=>{
   if (cameraKey==='plan') selectCamera(liveCamera);
   refresh();
 };
-byId('reset').onclick=()=>{
-  if (!['ready','complete'].includes(cell.status) && !window.confirm('Discard this modeled run? Export the run record first to keep it.')) return;
-  reset();
-};
+function canReplaceRun() {
+  return !cell.stopLatched&&(['ready','complete'].includes(cell.status)||
+    window.confirm('Discard this modeled run? Export the run record first to keep it.'));
+}
+byId('reset').onclick=()=>{if(canReplaceRun()) reset();};
 byId('estop').onclick=()=>{cell.emergencyStop();refresh();};
 byId('ack').onclick=()=>{cell.acknowledgeStop();refresh();};
 byId('mode').onchange=()=>{
@@ -172,7 +182,13 @@ function selectCamera(key) {
 }
 for (const key of ['top','iso','focus']) byId(key).onclick=()=>{guidedCamera=false;selectCamera(key);};
 
-initProductTour();
+initProductTour({onStation:index=>{
+  lineStudy.closeGuide();
+  if(cameraKey!=='line') selectCamera('line');
+  lineStudy.selectStation(index);
+  byId('station').scrollIntoView({block:'start'});
+  byId('station').focus({preventScroll:true});
+}});
 const supplyStudy=byId('supply-study');
 function updateSupplyLayout(showCamera) {
   if (!supplyAssetLoaded) {
@@ -363,6 +379,12 @@ function frame() {
 }
 requestAnimationFrame(frame);
 
+const referenceComparison=initReferenceComparison({async onLoad(input){
+  await lineStudy.loadReference(input);
+  byId('line-title').tabIndex=-1;
+  byId('line-title').focus({preventScroll:true});
+  byId('line-study').scrollIntoView({block:'start'});
+}});
 lineStudy=initLineStudy({
   onLayout:(study,previousCounts)=>view?.setLineLayout(study.input,previousCounts),
   onState:state=>view?.setLineState(state),
@@ -372,10 +394,16 @@ lineStudy=initLineStudy({
   },
   onFocus:()=>{if(cameraKey!=='line')selectCamera('line');},
   onStationFocus:index=>view?.focusLineStage(index),
-  onBaseline:renderHowBaseline,
+  onBaseline(study){
+    renderHowBaseline(study);
+    referenceComparison(study);
+  },
+  onTrack:id=>view?.trackFrame(id),
+  onWholeLine:()=>view?.setCamera('line'),
 });
 view?.setStationSelection(index=>lineStudy.selectStation(index));
 byId('workspace-cell').onclick=()=>{
+  lineStudy.closeGuide();
   lineStudy.closeFrame();
   selectCamera(liveCamera);
 };
@@ -385,8 +413,35 @@ function openDashboard() {
   station.focus({preventScroll:true});
   station.scrollIntoView({block:'start',behavior:'instant'});
 }
+byId('follow-project-frame').onclick=()=>{
+  lineStudy.openGuide();
+  const guide=byId('guided-handoff');
+  if(!guide.hidden) {
+    guide.scrollIntoView({block:'start'});
+    guide.focus({preventScroll:true});
+  }
+};
 byId('workspace-line').onclick=()=>lineStudy.focus();
 byId('line-camera').onclick=()=>{lineStudy.focus();view?.setCamera('line');};
-pages=initPages({onOpenDashboard:openDashboard,onLeaveSimulator(){lineStudy.pause();shiftPlaying=false;byId('shift-play').textContent='Play shift';if(['running','waiting'].includes(cell.status)){cell.stop();refresh();}}});
+pages=initPages({onOpenDashboard:openDashboard,onOpenFault(){
+  lineStudy.closeGuide();
+  lineStudy.closeFrame();
+  selectCamera('iso');
+  byId('fault').closest('details').open=true;
+  byId('station-controls').scrollIntoView({block:'start'});
+  if(!canReplaceRun()) {
+    const message=byId('fault-launch-status');
+    message.textContent=cell.stopLatched
+      ?'Close the gate and acknowledge the stop before starting the missing-nut example.'
+      :'The current run is still available.';
+    message.hidden=false;
+    message.tabIndex=-1;
+    message.focus({preventScroll:true});
+    return;
+  }
+  byId('fault').value='nut';
+  reset();
+  byId('run').focus({preventScroll:true});
+},onLeaveSimulator(){lineStudy.closeGuide();lineStudy.pause();shiftPlaying=false;byId('shift-play').textContent='Play shift';if(['running','waiting'].includes(cell.status)){cell.stop();refresh();}}});
 selectCamera('line');
 lineStudy.calculate(false,false);

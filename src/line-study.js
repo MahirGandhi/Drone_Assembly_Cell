@@ -3,20 +3,21 @@ import './line-study.css';
 import {makeCycle} from './cell.js';
 import {createFrameReplay,frameReplayAt,frameReplayStops} from './frame-replay.js';
 import {dashboardScenario,dashboardReplay} from './production-dashboard.js';
+import {guidedHandoff} from './guided-handoff.js';
 
 const byId=id=>document.getElementById(id);
 const n=value=>Number(value).toFixed(1);
 const names={working:'Working',rework:'Repair and recheck','scrap-handling':'Scrap handling','staff-wait':'Waiting for operator',blocked:'Blocked',loading:'Receiving assembly',transfer:'Assembly in transfer',repair:'Equipment repair','repair-wait':'Waiting for technician','planned-stop':'Scheduled pause',idle:'Awaiting input'};
-export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},onBaseline=()=>{},onFrameView=()=>{}}) {
+export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},onBaseline=()=>{},onFrameView=()=>{},onTrack=()=>{},onWholeLine=()=>{}}) {
   const form=byId('line-form'),initial=defaultLineInputs();
-  let baseline,study,suggestion,playing=false,time=0,last=performance.now(),lastUI=0,busy=false,stale=true;
+  let baseline,baselineGuide,study,suggestion,playing=false,time=0,last=performance.now(),lastUI=0,busy=false,stale=true;
   const searchButton=byId('suggest-layout');
   const stationNames=['Lower-frame prep','Frame assembly','Avionics installation','Bench test','Final assembly & inspection'];
   initial.auto=false;
   Object.assign(initial.stages[1],{seconds:220.6,touch:93});
-  let selectedStage=null, preview=false, detail;
+  let selectedStage=null, preview=false, detail, guide;
   let changedCounts=[];
-  const run=()=>preview?suggestion:study;
+  const run=()=>guide?baseline:preview?suggestion:study;
   const play=byId('line-play');
   const speedControl=byId('line-speed');
   const readout=byId('frame-replay-readout');
@@ -112,6 +113,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     for(const input of byId('station-detail-inputs').querySelectorAll('input')) input.disabled=busy;
     byId('apply-layout').disabled=busy;
     byId('preview-layout').disabled=busy;
+    byId('follow-project-frame').disabled=disabled||!baselineGuide;
     watch.hidden=!study;
     watch.disabled=disabled||!run()?.nominal.parts.some(part=>part.trace.some(event=>event.stage===1&&event.frame));
     updateFrameControls();
@@ -125,7 +127,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     byId('line-proposal').hidden=true;
   }
   function markStale(message='Settings changed. Run the current setup to update the result.') {
-    pause();closeFrame();stale=true;clearSuggestion();updateTakt();setAvailability();
+    closeGuide();pause();closeFrame();stale=true;clearSuggestion();updateTakt();setAvailability();
     byId('line-result-state').textContent=message;
     byId('line-result-state').dataset.stale='true';
     byId('line-results').dataset.stale=String(Boolean(study));
@@ -158,6 +160,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
         'Workstation '+(index+1)+': '+(names[unit.state]??unit.state)+(unit.job?' (assembly '+unit.job+')':'')).join('. ');
     }
     onState(snapshot);
+    updateGuide(snapshot);
     updateFrameReadout();
     updateFrameControls();
     updatePlayLabel();
@@ -181,7 +184,8 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     const rows=labels.map((label,index)=>'<tr><th scope="row">'+label+'</th><td>'+original[index]+'</td><td>'+compared[index]+'</td></tr>').join('');
     const blocked=r.stations.reduce((max,station)=>station.blocked>max.blocked?station:max);
     const observed=blocked.blocked>0?stationNames[blocked.index]+' accumulated '+n(blocked.blocked/60)+' workstation-minutes waiting for transfer.':'No workstation time was lost waiting for transfer in this run.';
-    byId('line-results').innerHTML='<div class="table-scroll"><table><thead><tr><th scope="col">Modeled measure</th><th scope="col">Baseline</th><th scope="col">Your scenario</th></tr></thead><tbody>'+rows+'</tbody></table></div><p>'+observed+'</p><p>'+metrics.equipment+' workstations, '+input.operators+' assembly operators and '+n(metrics.area)+' m² equipment footprint.</p>';
+    const comparedName=guide?'Guided baseline':preview?'Proposed setup':current===baseline?'Current setup':'Applied setup';
+    byId('line-results').innerHTML='<div class="table-scroll"><table><thead><tr><th scope="col">Modeled measure</th><th scope="col">Baseline</th><th scope="col">'+comparedName+'</th></tr></thead><tbody>'+rows+'</tbody></table></div><p>'+observed+'</p><p>'+metrics.equipment+' workstations, '+input.operators+' assembly operators and '+n(metrics.area)+' m² equipment footprint.</p>';
     const confidence=current.conditionalTargetInterval?`${current.targetMet} of ${current.samples.length} runs met demand. Conditional 95% Wilson interval: ${n(current.conditionalTargetInterval[0]*100)}–${n(current.conditionalTargetInterval[1]*100)}%. This describes sampling under the entered assumptions and excludes parameter uncertainty.`:'This scenario is deterministic. Repeating it does not establish statistical confidence.';
     const breakdown=[
       ['busy','Working, rework and scrap handling','#a5ce77'],['staffWait','Waiting for an operator','#e8bd68'],
@@ -190,7 +194,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     ].map(([key,label,color])=>({key,label,color,seconds:r.stations.reduce((total,stage)=>total+stage[key],0)}));
     const total=breakdown.reduce((sum,item)=>sum+item.seconds,0);
     const key=breakdown.map(item=>`<span><i style="background:${item.color}"></i>${item.label}: ${n(item.seconds/60)} min (${n(total?item.seconds/total*100:0)}%)</span>`).join('');
-    byId('line-analysis').innerHTML=`<h2>Where production time went</h2><p>Full-shift time across all workstations. Times add across parallel workstations.</p><div class="time-breakdown" role="img" aria-label="Workstation time breakdown; values listed below">${breakdown.map(item=>`<span style="width:${total?item.seconds/total*100:0}%;background:${item.color}" title="${item.label}: ${n(item.seconds/60)} min"></span>`).join('')}</div><div class="time-key">${key}</div><details class="analysis-details"><summary>Station details and model limits</summary><p>End-of-shift work in process: ${r.wip} · scrap: ${r.scrap} · equipment failures: ${r.repairs} · repair-and-recheck attempts: ${r.reworkAttempts} · direct labor: ${r.laborMinutesPerGood===null?'—':n(r.laborMinutesPerGood)+' operator min/good unit'} · mean accepted lead time: ${r.leadSeconds===null?'—':n(r.leadSeconds/60)+' min'}.</p><div class="table-scroll"><table><thead><tr><th>Workstation</th><th>Parallel stations</th><th>Productive utilization</th><th>Wait for operator</th><th>Blocked transfer</th><th>Equipment downtime</th><th>Scheduled pause</th><th>Unoccupied time</th></tr></thead><tbody>${r.stations.map((stage,index)=>`<tr><th scope="row">${stationNames[index]}</th><td>${stage.count}</td><td>${n(stage.utilization*100)}%</td><td>${n(stage.staffWait/60)} min</td><td>${n(stage.blocked/60)} min</td><td>${n(stage.down/60)} min</td><td>${n(stage.planned/60)} min</td><td>${n(stage.unoccupied/60)} min</td></tr>`).join('')}</tbody></table></div><p>Working time includes processing, rework and scrap handling. Downtime includes waiting for a technician and repair. Scheduled pause is time occupied work spent paused. Unoccupied time includes startup and waiting for incoming work. Work in process = admitted assemblies − accepted − scrapped. The model times each carrier route with a 1.5 m/s peak speed assumption and a 3 s docking allowance, with no shared carrier limit. Inspection detection errors, worker travel and special-cause disruptions are outside this model. Search evaluates at most 24 designs and does not prove global optimality.</p></details><details class="analysis-details"><summary>Sampling and confidence</summary><p>${confidence} Factory predictive accuracy remains unvalidated.</p></details>`;
+    byId('line-analysis').innerHTML=`<h2>Where production time went</h2><p>Full-shift time across all workstations. Times add across parallel workstations.</p><div class="time-breakdown" role="img" aria-label="Workstation time breakdown; values listed below">${breakdown.map(item=>`<span style="width:${total?item.seconds/total*100:0}%;background:${item.color}" title="${item.label}: ${n(item.seconds/60)} min"></span>`).join('')}</div><div class="time-key">${key}</div><details class="analysis-details"><summary>Station details and model limits</summary><p>End-of-shift work in process: ${r.wip} · scrap: ${r.scrap} · equipment failures: ${r.repairs} · repair-and-recheck attempts: ${r.reworkAttempts} · direct labor: ${r.laborMinutesPerGood===null?'—':n(r.laborMinutesPerGood)+' operator min/good unit'} · mean accepted lead time: ${r.leadSeconds===null?'—':n(r.leadSeconds/60)+' min'}.</p><div class="table-scroll"><table><thead><tr><th>Workstation</th><th>Parallel stations</th><th>Productive utilization</th><th>Wait for operator</th><th>Blocked transfer</th><th>Equipment downtime</th><th>Scheduled pause</th><th>Unoccupied time</th></tr></thead><tbody>${r.stations.map((stage,index)=>`<tr><th scope="row">${stationNames[index]}</th><td>${stage.count}</td><td>${n(stage.utilization*100)}%</td><td>${n(stage.staffWait/60)} min</td><td>${n(stage.blocked/60)} min</td><td>${n(stage.down/60)} min</td><td>${n(stage.planned/60)} min</td><td>${n(stage.unoccupied/60)} min</td></tr>`).join('')}</tbody></table></div><p>Working time includes processing, rework and scrap handling. Downtime includes waiting for a technician and repair. Scheduled pause is time occupied work spent paused. Unoccupied time includes startup and waiting for incoming work. Work in process = admitted assemblies − accepted − scrapped. The model times each carrier route and assumes a carrier is available for every transfer. The prep route includes lifting, turning and docking. Inspection detection errors, worker travel and special-cause disruptions are outside this model. Search evaluates at most 24 designs and does not prove global optimality.</p></details><details class="analysis-details"><summary>Sampling and confidence</summary><p>${confidence} Factory predictive accuracy remains unvalidated.</p></details>`;
     byId('line-playback').hidden=false;byId('line-time').max=input.seconds;
     byId('line-results').dataset.stale='false';
     byId('line-results').classList.remove('is-stale');
@@ -201,13 +205,14 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     byId('line-result-state').textContent=
       `Current setup · ${study.nominal.good} of ${study.input.target} good assemblies per shift. ${verdict}`;
     dashboardScenario(current);
-    byId('dashboard-scenario').textContent=(preview?'Proposed · ':'Applied · ')+byId('dashboard-scenario').textContent;
+    byId('dashboard-scenario').textContent=(guide?'Guided baseline · ':preview?'Proposed · ':'Applied · ')+byId('dashboard-scenario').textContent;
     const counts=preview?study.input.stages.map(stage=>stage.count):changedCounts;
     onLayout(current,counts);
     update();
   }
   async function calculate(search=false,focus=true) {
     if(busy) return;
+    closeGuide();
     if(!search) markStale('');
     else if(stale||!study||study.nominal.good>=study.input.target) return;
     else pause();
@@ -220,6 +225,15 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
       return;
     }
     const input=search?study.input:read();
+    const invalidTiming=input.stages.findIndex(stage=>stage.touch>stage.seconds);
+    if(invalidTiming>=0) {
+      const cycle=form.elements.namedItem('s'+invalidTiming+'-seconds');
+      for(let parent=cycle.parentElement;parent;parent=parent.parentElement) if(parent.tagName==='DETAILS') parent.open=true;
+      byId('line-error').textContent=stationNames[invalidTiming]+' cycle time must be at least as long as operator work.';
+      byId('line-error').hidden=false;
+      cycle.focus();
+      return;
+    }
     busy=true;
     byId('line-error').hidden=true;
     const controls=[...form.elements],disabled=controls.map(control=>control.disabled);
@@ -237,6 +251,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
       study=result;
       if (!baseline) {
         baseline=result;
+        baselineGuide=guidedHandoff(result.nominal,result.input);
         onBaseline(baseline);
       }
       time=0;
@@ -284,6 +299,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
   }
   byId('preview-layout').onclick=()=>{
     if(!suggestion||stale||busy) return;
+    closeGuide();
     pause();
     closeFrame();
     preview=!preview;
@@ -293,6 +309,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
   };
   byId('apply-layout').onclick=()=>{
     if(!suggestion||stale||busy) return;
+    closeGuide();
     pause();
     closeFrame();
     changedCounts=study.input.stages.map(stage=>stage.count);
@@ -356,25 +373,109 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
       ? (frame.cell.op?.label??'Frame work complete')+(frame.cell.op?.joint===undefined?'':' · J'+String(frame.cell.op.joint+1).padStart(2,'0'))
       : frame.phase.state;
     const operation=byId('frame-replay-operation');
-    if(operation.textContent!==label) operation.textContent=label;
+    const summary=label+' · '+frame.cell.accepted.size+'/16 joints accepted';
+    if(operation.textContent!==summary) operation.textContent=summary;
     byId('line-step').disabled=stale||busy||time>=detail.stops.at(-1)-1e-7;
 
   }
-  watch.onclick=()=>{
-    if(!run()||stale||busy) return;
-    if(detail) {closeFrame();onStationFocus(1);update();return;}
+  const guidePanel=byId('guided-handoff');
+  const guideSteps=byId('guided-steps');
+
+  function closeGuide() {
+    if(!guide) return;
+    pause();
+    closeFrame();
+    time=guide.previousTime;
+    guide=undefined;
+    guidePanel.hidden=true;
+    onTrack(null);
+    onWholeLine();
+    display();
+  }
+
+  function updateGuide(snapshot) {
+    if(!guide) return;
+    const {part,steps,wait}=baselineGuide;
+    const id=part.id;
+    const waiting=snapshot.stations[1].queued;
+    const room=baseline.input.buffer;
+    const maxRooms=room+baseline.input.stages[1].count;
+    const transfer=snapshot.transfers.find(item=>item.job===id);
+    const held=snapshot.stations[0].units.some(unit=>unit.job===id&&unit.state==='blocked');
+    const queued=snapshot.stations[1].queue.includes(id);
+    const prep=snapshot.stations[0].units.some(unit=>unit.job===id&&unit.state==='working');
+    const step=detail?(time>=steps.at(-1).time-1e-7?'release':'fasten'):
+      held?'blocked':transfer?.from.kind==='dispatch'&&transfer.from.stage===0?'moving':queued?'queued':prep?'prep':'';
+    Array.from(guideSteps.children).forEach((button,index)=>button.setAttribute('aria-pressed',String(steps[index].id===step)));
+    const text={
+      prep:'The pallet stays at prep while the operator fits the lower-frame parts.',
+      blocked:`The frame stays at prep for ${wait.toFixed(1)} seconds. ${room>0&&waiting===room?'The frame buffer is full.':`All ${maxRooms} receiving positions are occupied or reserved.`}`,
+      moving:'A place opens and is reserved for this pallet. The cart carries the same frame across.',
+      queued:`The pallet is in the frame buffer. ${waiting} of ${room} waiting spaces are occupied.`,
+      fasten:'The fixture holds this frame while the robot fastens it. The frame leaves after all 16 joints pass.',
+      release:'All 16 modeled joint checks passed. The completed frame can move to the next station when space is available.',
+    }[step]??'Choose a step to follow this frame through the handoff.';
+    const event=byId('guided-event');
+    if(event.textContent!==text) event.textContent=text;
+  }
+
+  function chooseGuideStep(index) {
+    if(!guide||stale||busy) return;
+    const step=baselineGuide.steps[index];
+    if(!step) return;
+    pause();
+    closeFrame();
+    time=step.time;
+    if(step.closeup) openFrame(baselineGuide.part);
+    else {
+      onWholeLine();
+      if(step.station!==null) onStationFocus(step.station);
+      update();
+    }
+  }
+
+  function openGuide() {
+    if(!baselineGuide||stale||busy) return;
+    if(guide) {chooseGuideStep(0);return;}
+    pause();
+    closeFrame();
+    guide={previousTime:time};
+    guidePanel.hidden=false;
+    byId('guided-title').textContent='Follow frame '+baselineGuide.part.id;
+    guideSteps.replaceChildren(...baselineGuide.steps.map(({label},index)=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=label;
+      button.onclick=()=>chooseGuideStep(index);
+      return button;
+    }));
+    onFocus();
+    onTrack(baselineGuide.part.id);
+    time=baselineGuide.steps[0].time;
+    display();
+    chooseGuideStep(0);
+  }
+
+  byId('guided-close').onclick=()=>{
+    closeGuide();
+    play.focus();
+  };
+
+  function openFrame(part) {
     const {input,nominal}=run();
-    const unit=lineSnapshot(nominal,time).stations[1].units.find(unit=>unit.job!==null);
-    const hasFrame=part=>part.trace.some(event=>event.stage===1&&event.frame);
-    const part=(unit&&nominal.parts.find(part=>part.id===unit.job))
-      || nominal.parts.find(part=>part.trace.some(event=>event.stage===1&&event.frame&&event.time>=time))
-      || nominal.parts.findLast(hasFrame);
+    if(!part) {
+      const unit=lineSnapshot(nominal,time).stations[1].units.find(unit=>unit.job!==null);
+      const hasFrame=item=>item.trace.some(event=>event.stage===1&&event.frame);
+      part=(unit&&nominal.parts.find(item=>item.id===unit.job&&hasFrame(item)))
+        || nominal.parts.find(item=>item.trace.some(event=>event.stage===1&&event.frame&&event.time>=time))
+        || nominal.parts.findLast(hasFrame);
+    }
     if(!part) return;
     pause();
     const stops=frameReplayStops(part,makeCycle(input.auto),input.seconds);
     if(!stops.length) return;
     detail={part,stops,replay:createFrameReplay(input.auto)};
-    time=time>=stops.at(-1)?stops[0]:Math.max(time,stops[0]);
+    time=time>stops.at(-1)?stops[0]:Math.max(time,stops[0]);
     overviewSpeed=speedControl.value;
     speedControl.value='1';
     speedControl.disabled=true;
@@ -387,7 +488,33 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     watch.textContent='Back to station overview';
     onFrameView(true);
     update();
+  }
+  watch.onclick=()=>{
+    if(!run()||stale||busy) return;
+    if(detail) {
+      if(guide) chooseGuideStep(baselineGuide.steps.findIndex(step=>step.id==='queued'));
+      else {closeFrame();onStationFocus(1);update();}
+    } else if(guide) chooseGuideStep(baselineGuide.steps.findIndex(step=>step.id==='fasten'));
+    else openFrame();
   };
+
+  async function loadReference(input) {
+    if(busy) return;
+    closeGuide();
+    const set=(name,value)=>{form.elements.namedItem(name).value=value;};
+    for(const [key,value] of Object.entries(input)) {
+      if((typeof value==='number'||typeof value==='boolean'||typeof value==='string')&&form.elements.namedItem(key)) set(key,value);
+    }
+    set('minutes',input.seconds/60);
+    set('variationPercent',input.variation*100);
+    for(const [key,value] of Object.entries(input.weights)) set('weight-'+key,value);
+    input.stages.forEach((station,index)=>{
+      for(const key of ['count','seconds','touch','defect','area','cost']) set('s'+index+'-'+key,station[key]);
+    });
+    syncStationInputs();
+    await calculate(false,true);
+  }
+
   function updateFrameControls() {
     const visible=Boolean(detail)||speedControl.value==='1';
     frameControls.hidden=!visible;
@@ -435,8 +562,8 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
   document.addEventListener('visibilitychange',()=>{last=performance.now();});
   setAvailability();
   return {
-    pause,selectStation,calculate,closeFrame,
-    focus(){closeFrame();if(study){onFocus();update();}else calculate(false);},
+    pause,selectStation,calculate,closeFrame,closeGuide,openGuide,loadReference,
+    focus(){closeGuide();closeFrame();if(study){onFocus();update();}else calculate(false);},
     time:()=>time,
     frame:()=>frameAt(time)?.cell,
     tick(now){
