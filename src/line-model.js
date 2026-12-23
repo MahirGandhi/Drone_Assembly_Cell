@@ -186,11 +186,14 @@ export function lineSnapshot(result,time) {
   const output=[],discarded=new Set();
   for(const part of result.parts) {
     if(part.entered>time) continue;
-    let event;
+    let event,frameWork;
     for(const item of part.trace) {
       if(item.time>time+EPS) break;
       if(item.state==='blocked') stations[item.stage].completed++;
-      if(item.time<=time) event=item;
+      if(item.time<=time) {
+        event=item;
+        if(item.frame) frameWork=item;
+      }
     }
     if(part.accepted!==null&&part.accepted<=time) {good++;output.push({id:part.id,time:part.accepted});continue;}
     if(part.scrapped!==null&&part.scrapped<=time) {scrap++;discarded.add(part.id);continue;}
@@ -204,7 +207,10 @@ export function lineSnapshot(result,time) {
       const progress=event.ends>event.time?Math.min(1,(time-event.time)/(event.ends-event.time)):0;
       stations[event.stage].units[event.unit]={state:event.state,job:part.id,resource:event.resource,progress,
         remaining:event.ends>time?event.ends-time:0,duration:event.ends>event.time?event.ends-event.time:1,
-        frame:event.frame&&{time:event.frame.start+(time-event.time)*event.frame.rate,rate:event.frame.rate,remaining:event.ends-time}};
+        frame:frameWork&&event.stage===1?{
+          time:frameWork.frame.start+(Math.min(time,frameWork.ends)-frameWork.time)*frameWork.frame.rate,
+          rate:event===frameWork?frameWork.frame.rate:0,remaining:event===frameWork?Math.max(0,frameWork.ends-time):0,
+        }:undefined};
     }
   }
   return {good,scrap,wip,stations,output,discarded,time};

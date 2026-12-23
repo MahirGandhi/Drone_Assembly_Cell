@@ -138,6 +138,10 @@
     <div class="line-playback" id="line-playback" hidden>
       <button type="button" id="line-play">Play shift</button>
       <button type="button" id="line-step" hidden>Next operation</button>
+      <div id="frame-controls" role="group" aria-label="Single-frame review at 60 frames per simulated second" hidden>
+        <button type="button" id="frame-prev" aria-label="Previous animation frame">−1 frame</button>
+        <button type="button" id="frame-next" aria-label="Next animation frame">+1 frame</button>
+      </div>
       <label>Replay speed<select id="line-speed"><option value="1">1×</option><option value="15">15×</option><option value="30" selected>30×</option><option value="120">120×</option></select></label>
       <label class="replay-time">Shift time<input id="line-time" type="range" min="0" max="25200" value="0" step="1"></label>
       <output id="line-clock">0.0 min</output>
@@ -220,51 +224,39 @@
 </main>
 </div>
 <section id="engineering-basis" class="basis-page" aria-labelledby="basis-title" hidden>
-  <h1 id="basis-title">How the assembly line was modeled</h1>
+  <h1 id="basis-title">How the assembly line works</h1>
+  <p class="how-intro">I used Holybro’s assembly guide and CAD to design the route and fixture, then used SimScript to test how staffing and equipment affect output.</p>
 
-  <section class="why-example" aria-labelledby="why-route">
-    <h2 id="why-route">From purchased parts to accepted assemblies</h2>
-    <p>The Holybro assembly guide establishes how the parts fit. I used the reference STEP to locate 16 frame-joint axes and built a proposed fixture and assembly sequence around them.</p>
-    <p class="how-sources"><a href="https://docs.px4.io/main/en/frames_multicopter/holybro_x500v2_pixhawk6c">Holybro assembly guide</a><a href="https://github.com/MahirGandhi/Drone_Assembly_Cell/blob/main/docs/engineering/reference-geometry.md">CAD source and measurements</a></p>
-    <figure class="process-flow">
-      <figcaption>Material flow · operator-loading baseline</figcaption>
-      <ol id="how-route" class="why-route" aria-label="Assembly order"></ol>
-      <p id="how-shift-inputs"></p>
-    </figure>
-    <details class="how-station-note"><summary>Selected station details</summary><div id="how-stage-detail" class="how-stage-detail"></div></details>
-  </section>
-
-  <section class="why-example" aria-labelledby="how-stage">
-    <h2 id="how-stage">Timed operations at the frame cell</h2>
-    <p>Each duration comes from the modeled recipe and is an engineering assumption. The other stations use estimated total work times.</p>
-    <div id="how-recipe" class="how-recipe"></div>
-    <div class="how-quality-flow">
-      <div class="quality-point">All 16 joint records accepted?</div>
-      <ul>
-        <li><strong>Yes →</strong> Release the frame to output.</li>
-        <li><strong>No →</strong> Hold, recover, and retry the affected step.</li>
-      </ul>
-    </div>
-  </section>
-
-  <section class="why-example" aria-labelledby="how-trace-title">
-    <h2 id="how-trace-title">From operation times to a shift</h2>
-    <div class="how-engine">
-      <div><h3>Schedule work</h3><p>SimScript assigns stations and shared operators, tracks finite buffers, and resumes interrupted work after repair. The shift uses station-level failure and rework probabilities.</p></div>
-      <div><h3>Replay the events</h3><p>Three.js places each assembly at its recorded location. The frame close-up maps elapsed shift time back to the recipe to show the operator and robot work.</p></div>
-    </div>
-    <p class="how-sources"><a href="https://github.com/Bernardo-Castilho/SimScript">SimScript</a><a href="https://threejs.org/">Three.js</a></p>
-    <h3>What a full buffer looks like</h3>
-    <div id="how-trace">Calculating the baseline example.</div>
-  </section>
-
-  <section class="why-example" aria-labelledby="how-result-title">
-    <h2 id="how-result-title">How loading changes shift output</h2>
-    <p id="how-results-context"></p>
-    <div id="how-results"></div>
-    <p id="how-metrics"></p>
+  <figure class="process-flow">
+    <figcaption>From incoming kits to accepted assemblies</figcaption>
+    <ol id="how-route" class="why-route" aria-label="Assembly order"></ol>
+  </figure>
+  <div class="how-summary">
+    <section class="how-frame" aria-labelledby="how-cell-title">
+      <h2 id="how-cell-title">Inside frame assembly</h2>
+      <ol id="how-frame-times" aria-label="Frame assembly operations"></ol>
+      <p>Release the frame after all 16 joints pass. Hold and retry on failure.</p>
+    </section>
+    <section class="how-output" aria-labelledby="how-result-title">
+      <h2 id="how-result-title">Good assemblies per shift</h2>
+      <div id="how-results"></div>
+      <p id="how-results-context"></p>
+    </section>
+  </div>
+  <p class="how-footnote">Modeled times and output. Three.js replays the simulated events.</p>
+  <div class="how-actions">
     <button id="how-dashboard" type="button" class="primary">Open production dashboard</button>
-  </section>
+    <a href="https://github.com/MahirGandhi/Drone_Assembly_Cell/blob/main/docs/engineering/reference-geometry.md">CAD and fixture basis</a>
+  </div>
+  <details class="engineering-status how-method">
+    <summary>Model details and calculations</summary>
+    <div id="how-recipe" class="how-recipe"></div>
+    <p id="how-shift-inputs"></p>
+    <p id="how-metrics"></p>
+    <h3>What a full buffer looks like</h3>
+    <div id="how-trace"></div>
+    <p class="how-sources"><a href="https://docs.px4.io/main/en/frames_multicopter/holybro_x500v2_pixhawk6c">Holybro assembly guide</a><a href="https://github.com/Bernardo-Castilho/SimScript">SimScript</a><a href="https://threejs.org/">Three.js</a></p>
+  </details>
 
   <details class="engineering-status">
     <summary>Engineering details, assumptions and sources</summary>

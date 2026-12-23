@@ -19,6 +19,9 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
   const play=byId('line-play');
   const speedControl=byId('line-speed');
   const readout=byId('frame-replay-readout');
+  const frameControls=byId('frame-controls');
+  const timeline=byId('line-time');
+  const framePrevious=byId('frame-prev'),frameNext=byId('frame-next');
   const watch=byId('watch-cell');
   let overviewSpeed=speedControl.value;
   const inputLabels={count:'Parallel workstations',seconds:'Total cycle time in seconds',touch:'Operator work in seconds',defect:'First-pass failures in percent',area:'Footprint per workstation in square metres',cost:'Installed cost per workstation in dollars'};
@@ -132,7 +135,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     const {input,nominal}=run();
     const snapshot=lineSnapshot(nominal,time);
     byId('line-time').value=time;
-    byId('line-clock').textContent=detail?n(time)+' s into shift':n(time/60)+' min simulated';
+    byId('line-clock').textContent=detail?time.toFixed(3)+' s into shift':n(time/60)+' min simulated';
     dashboardReplay(snapshot,input.seconds);
     const pickup=Math.floor(time/input.pickupInterval)*input.pickupInterval;
     const onRack=snapshot.output.filter(item=>item.time>=pickup).length;
@@ -316,6 +319,8 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     speedControl.value=overviewSpeed;
     speedControl.disabled=false;
     byId('line-step').hidden=true;
+    frameControls.hidden=true;
+    timeline.step='1';
     readout.hidden=true;
     watch.textContent='Follow frame assembly';
     onFrameView(false);
@@ -335,6 +340,8 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     const operation=byId('frame-replay-operation');
     if(operation.textContent!==label) operation.textContent=label;
     byId('line-step').disabled=stale||busy||time>=detail.stops.at(-1)-1e-7;
+    framePrevious.disabled=stale||busy||time<=detail.stops[0];
+    frameNext.disabled=byId('line-step').disabled;
   }
   watch.onclick=()=>{
     if(!run()||stale||busy) return;
@@ -355,12 +362,22 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     speedControl.value='1';
     speedControl.disabled=true;
     byId('line-step').hidden=false;
+    frameControls.hidden=false;
+    timeline.step='any';
     readout.hidden=false;
     byId('frame-replay-job').textContent='Assembly '+part.id+' · Frame station · 1×';
     watch.textContent='Back to station overview';
     onFrameView(true);
     update();
   };
+  function stepFrame(direction) {
+    if(!detail||stale||busy) return;
+    pause();
+    time=Math.max(detail.stops[0],Math.min(detail.stops.at(-1),time+direction/60));
+    update();
+  }
+  framePrevious.onclick=()=>stepFrame(-1);
+  frameNext.onclick=()=>stepFrame(1);
   byId('line-step').onclick=()=>{
     if(!detail||stale||busy) return;
     pause();

@@ -60,14 +60,6 @@ export function initPages({onLeaveSimulator,onOpenDashboard}) {
   };
 }
 
-const stationNotes = [
-  ['Fit rails, landing gear and power hardware before closing the frame.', 'An operator is needed for the entire operation. A completed kit holds the prep station if the frame buffer is full.'],
-  ['Locate the plates and arm modules from the reference STEP. The workcell requires a recorded acceptance at all 16 joints before unload.', 'The operator and automatic phases follow the modeled cell sequence. SimScript takes an operator only for the operator phases. Joint-level fault recovery is demonstrated in the workcell.'],
-  ['Mount the controller and connect the electronics before bench checks.', 'The assembly occupies the workstation and a shared operator for the full installation.'],
-  ['Check configuration and function before installing propellers.', 'An operator sets up the test, then returns to the shared pool while the test finishes.'],
-  ['Fit propellers and check retention before accepting the assembly.', 'An operator completes the full operation. An accepted assembly uses an output position until the next collection.'],
-];
-
 const operationGroups = [
   ['Open the cell and load parts', [
     ['Park robot and open guard',['park','enter'],0], ['Load retained nuts',['prepare']],
@@ -109,10 +101,9 @@ function renderRecipe() {
 
 async function renderHowResults(input,nominal) {
   const comparison = await simulateLine({...input,auto:true,stages:input.stages.map((stage,index)=>index===1?{...stage,seconds:192.6,touch:36}:stage)});
-  const row=(label,cycle,result)=>`<tr><th scope="row">${label}</th><td>${cycle} s</td><td>${result.good}</td><td>${result.wip}</td></tr>`;
-  document.getElementById('how-results-context').textContent=`${input.seconds/60} min, ${input.operators} operators and a target of ${input.target} good assemblies. Both modes use robotic fastening.`;
-  document.getElementById('how-results').innerHTML=`<div class="table-scroll"><table><thead><tr><th scope="col">Fixture loading</th><th scope="col">Frame cycle</th><th scope="col">Accepted</th><th scope="col">WIP at shift end</th></tr></thead><tbody>
-    ${row('Operator',input.stages[1].seconds,nominal)}${row('Robot',192.6,comparison)}</tbody></table></div>`;
+  const result=(label,value)=>`<div><dt>${label}</dt><dd>${value}</dd></div>`;
+  document.getElementById('how-results-context').textContent=`${input.seconds/60} min · ${input.operators} operators · ${input.target} required`;
+  document.getElementById('how-results').innerHTML=`<dl>${result('Operator loading',nominal.good)}${result('Robot loading',comparison.good)}</dl>`;
   document.getElementById('how-metrics').textContent=
     `Takt = ${input.seconds.toLocaleString('en-US')} ÷ ${input.target} = ${(input.seconds/input.target).toFixed(0)} s. Operator-loading WIP = ${nominal.parts.length} admitted − ${nominal.good} accepted − ${nominal.scrap} scrapped = ${nominal.wip}.`;
 }
@@ -123,38 +114,16 @@ export function renderHowBaseline({input,nominal}) {
     document.getElementById('how-results-context').textContent='The loading comparison could not be calculated.';
   });
   const route = document.getElementById('how-route');
-  const detail = document.getElementById('how-stage-detail');
-  const buttons = input.stages.map((stage,index) => {
-    const row = document.createElement('li');
-    const button = document.createElement('button');
-    button.type = 'button';
-    const name = document.createElement('strong');
-    name.textContent = stage.name;
-    const duration = document.createElement('span');
-    duration.textContent = stage.seconds+' s cycle · '+stage.touch+' s operator';
-    button.append(name,duration);
-    button.onclick = () => selectStation(index);
-    row.append(button);
-    route.append(row);
-    return button;
-  });
-  for(const [label,end] of [['Purchased kits',false],['Accepted output',true]]) {
-    const terminal = document.createElement('li');
-    terminal.className='flow-terminal';
-    terminal.textContent=label;
-    if(end) route.append(terminal);else route.prepend(terminal);
-  }
-  function selectStation(index) {
-    buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)));
-    const stage = input.stages[index];
-    const [evidence,rule] = stationNotes[index];
-    const machine = +(stage.seconds-stage.touch).toFixed(1);
-    if (document.activeElement===buttons[index]) detail.closest('details').open=true;
-    detail.innerHTML = `<div><h3>Assembly requirement</h3><p>${evidence}</p></div>
-      <div><h3>Assumed work time</h3><p>${stage.seconds} s total = ${stage.touch} s operator + ${machine} s other work</p></div>
-      <div><h3>Model rule</h3><p>${rule}</p></div>`;
-  }
-  selectStation(1);
+  const stages=['Lower-frame prep','Frame assembly','Avionics','Bench checks','Final assembly'];
+  route.innerHTML=input.stages.map((stage,index)=>`<li><strong>${stages[index]}</strong><span>${stage.seconds} s</span></li>`).join('');
+  const cycle=makeCycle(false);
+  const sum=keys=>cycle.reduce((total,step)=>total+(keys.includes(step.key)?step.duration:0),0);
+  const fastening=sum(['pick','move','run','tighten']);
+  const ready=sum(['prepare','base','arm0','arm1','arm2','arm3','wire','top']);
+  const all=cycle.reduce((total,step)=>total+step.duration,0);
+  const steps=[['Load and route leads',ready],['Fasten 16 joints',fastening],['Access, tools, inspection and unload',all-ready-fastening]];
+  document.getElementById('how-frame-times').innerHTML=steps.map(([label,seconds])=>
+    `<li><span>${label}</span><strong>${Number(seconds.toFixed(1))} s</strong></li>`).join('');
   document.getElementById('how-shift-inputs').textContent = input.seconds/60+' min · '+input.operators+' shared operators · '+input.buffer+' waiting positions per station · kits offered every '+input.arrival+' s';
 
   const trace = document.getElementById('how-trace');

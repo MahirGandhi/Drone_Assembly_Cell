@@ -1,8 +1,9 @@
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import geometry from '../data/reference-geometry.json';
-import {gripFraction,jointOrder,makeCycle,parts} from './cell.js';
-import {accessMotion,gateLine,operatorStance} from './cell-motion.js';
+import {Cell,gripFraction,jointOrder,parts} from './cell.js';
+import {createFrameReplay} from './frame-replay.js';
+import {accessMotion,carryBetween,gateLine,gloveTarget,handlingFrame,operatingLean,operatorCarryStance,operatorReach,operatorStance,releaseAt,shoulderDimensions,walkingEnvelope} from './cell-motion.js';
 import {SVGObject} from 'three/addons/renderers/SVGRenderer.js';
 import {makeRenderer} from './renderer.js';
 import asset from '../data/asset-manifest.json';
@@ -82,7 +83,7 @@ export function createView(host,onAssetStatus=()=>{}) {
   let stationSelection=()=>{};
   let lineTime=0;
   let lastLinePose=-1;
-  let overviewCycle=[];
+
   const stageButtons=['Lower-frame prep','Frame assembly','Avionics','Bench test','Final inspection'].map((name,index)=>{
     const button=document.createElement('button');
     button.type='button';
@@ -204,7 +205,7 @@ export function createView(host,onAssetStatus=()=>{}) {
   const objects={};
   const inputs={
     base:V(-2.05,1.11,.18),top:V(-2.05,.899,.53),
-    arm0:V(-1.8,.895,-.03),arm1:V(-1.47,.895,-.03),arm2:V(-1.8,.895,.56),arm3:V(-1.47,.895,.56)
+    arm0:V(-1.8,.895,.29),arm1:V(-1.47,.895,.29),arm2:V(-1.8,.895,.68),arm3:V(-1.47,.895,.68)
   };
   const placement={base:V(fx,fy,fz),top:V(fx,fy+.032,fz)};
   const angles=[-2.356,-.785,2.356,.785];
@@ -330,27 +331,20 @@ export function createView(host,onAssetStatus=()=>{}) {
   scanLine.visible=false;
   const fixturePoint=V(fx,fy,fz);
   const workerApproach=V(operatorStance.x,0,operatorStance.z);
-  const workerPickup=V(-1.68,0,1.20);
+
   const workerOutput=V(1.83,0,1.24);
   const grasp=V(0,.123,0);
   const toolClearance=.29;
   const bitContact=.17;
   const port=(joint,height=toolClearance)=>jointLocations[joint].clone().add(V(0,height,0));
   const feedPoint=joint=>feeder[joint].clone().add(V(0,bitContact,0));
-  const partDelivery=.78;
-  function carryPart(point,start,end,t,lift) {
-    const upper=Math.max(start.y,end.y)+lift;
-    if(t<.2) return point.set(start.x,T.MathUtils.lerp(start.y,upper,ease(t/.2)),start.z);
-    if(t>.78) return point.set(end.x,T.MathUtils.lerp(upper,end.y,ease((t-.78)/.22)),end.z);
-    point.lerpVectors(start,end,ease((t-.2)/.58));
-    point.y=upper;
-    return point;
-  }
+  const partDelivery=releaseAt;
+  const carryPart=carryBetween;
   const dock=V(1.84,1.17,-.71);
   const operator=new T.Group();operator.name='station-operator';station.add(operator);
-  cyl(operator,0,1.25,0,.15,.37,mat(0x888f62));
-  solid(operator,new T.SphereGeometry(.087,14,10),mat(0xa67b60),0,1.52,0);
-  solid(operator,new T.SphereGeometry(.10,16,10,0,Math.PI*2,0,Math.PI*.52),yellow,0,1.55,0);
+  const torso=cyl(operator,0,1.25,0,.15,.37,mat(0x888f62));
+  const head=solid(operator,new T.SphereGeometry(.087,14,10),mat(0xa67b60),0,1.52,0);
+  const helmet=solid(operator,new T.SphereGeometry(.10,16,10,0,Math.PI*2,0,Math.PI*.52),yellow,0,1.55,0);
   const robot=new T.Group();
   robot.name='robot-motion';
   const rig={shoulder,elbow,wrist,upper,lower,linkInset,cable,tool};
@@ -398,7 +392,7 @@ export function createView(host,onAssetStatus=()=>{}) {
     const thigh=line(operator,hip,V(sign*.069,.54,0),.055,dark);
     const shin=line(operator,V(sign*.069,.54,0),V(sign*.069,.08,0),.049,dark);
     const foot=box(operator,sign*.068,.04,.038,.115,.075,.2,rubber);
-    const atShoulder=V(sign*.13,1.37,0);
+    const atShoulder=V(sign*shoulderDimensions.halfWidth,shoulderDimensions.height,0);
     const atElbow=V(sign*.17,1.17,.045);
     const atHand=V(sign*.19,1.06,.114);
     const sleeve=line(operator,atShoulder,atElbow,.046,mat(0x888f62));
@@ -531,29 +525,81 @@ export function createView(host,onAssetStatus=()=>{}) {
     const children=new Map(operator.children.map((child,index)=>[child,copy.children[index]]));
     return {
       body:copy,
+      upperBody:[torso,head,helmet].map(mesh=>children.get(mesh)),
       limbs:workerLimbs.map(({sign,atShoulder,sleeve,forearm,glove})=>
         ({sign,atShoulder,sleeve:children.get(sleeve),forearm:children.get(forearm),glove:children.get(glove)})),
     };
   }
 
-  function reachOperator(worker, strength, target, spread=.095) {
-    for(const {sign,atShoulder,sleeve,forearm,glove} of worker.limbs) {
-      const elbow=V(sign*.18,1.13-.07*strength,.12+.15*strength);
-      const hand=V(sign*.16,1.02,.21).lerp(V(target.x+sign*spread,target.y,target.z),strength);
-      setLine(sleeve,atShoulder,elbow);
-      setLine(forearm,elbow,hand);
-      glove.position.copy(hand);
+  function leanBody([body,headMesh,helmetMesh], distance) {
+    body.rotation.x=distance*2.1;
+    body.position.z=distance*.58;
+    headMesh.position.z=helmetMesh.position.z=distance;
+  }
+
+  function setHand({atShoulder,sleeve,forearm,glove}, hand, lean=0) {
+    const shoulder=atShoulder.clone().add(V(0,-.16*lean,lean));
+    const ray=hand.clone().sub(shoulder);
+    if(ray.lengthSq()>operatorReach**2) hand.copy(shoulder).add(ray.setLength(operatorReach));
+    const direction=ray.normalize();
+    const bend=V(0,-1,0).addScaledVector(direction,direction.y);
+    if (bend.lengthSq()<1e-8) bend.set(1,0,0);
+    const elbow=shoulder.clone().lerp(hand,.5).addScaledVector(bend.normalize(),
+      Math.sqrt(Math.max(0,(operatorReach/2)**2-shoulder.distanceToSquared(hand)/4)));
+    setLine(sleeve,shoulder,elbow);
+    setLine(forearm,elbow,hand);
+    glove.position.copy(hand);
+  }
+
+  function benchTool(stage,x,y,z) {
+    const tool=new T.Group();
+    if(stage==='avionics') {
+      box(tool,0,.012,0,.062,.024,.05,blue);
+      box(tool,0,.025,0,.038,.004,.027,black);
+    } else {
+      cyl(tool,0,.058,0,.018,.08,stage==='test'?blue:orange,10);
+      cyl(tool,0,.011,0,.004,.035,steel,8);
+    }
+    lineLayout.add(tool);
+    const rest=V(x+.41,y,z+.30);
+    tool.position.copy(rest);
+    return {mesh:tool,rest,targets:(stage==='avionics'?[[0,.025,.05]]
+      :stage==='test'?[[.09,.065,.08]]
+      :[[-.14,.025,.18],[.14,.025,.18]]).map(([dx,dy,dz])=>V(x+dx,y+dy,z+dz))};
+  }
+
+  function poseBench(marker,progress) {
+    const {mesh,rest,targets}=marker.tool;
+    const attached=handlingFrame(progress,.14,.90);
+    const phase=attached.travel;
+    const step=Math.min(targets.length-1,Math.floor(phase*targets.length));
+    const target=targets[step];
+    // The station times are aggregate. The hand and tool share this display path.
+    const position=mesh.position;
+    if(marker.stage==='avionics') {
+      carryBetween(position,rest,target,phase,.07);
+    } else if(phase<.22) {
+      carryBetween(position,rest,targets[0],phase/.22,.08);
+    } else if(phase>.78) {
+      carryBetween(position,targets.at(-1),rest,(phase-.78)/.22,.08);
+    } else if(targets.length===2&&phase>=.45&&phase<.55) {
+      carryBetween(position,targets[0],targets[1],(phase-.45)/.10,.06);
+    } else position.copy(target);
+    const {body,limbs}=marker.attendant;
+    body.position.x=marker.x+(position.x-marker.x)*attached.reach*.58;
+    const wrist=V(body.position.x-position.x,position.y+.049,body.position.z-position.z);
+    const lean=.18*attached.reach;
+    leanBody(marker.attendant.upperBody,lean);
+    for(const limb of limbs) {
+      const hand=V(limb.sign*.14,1.03,.12);
+      if(limb.sign===1) hand.lerp(wrist,attached.reach);
+      else hand.lerp(V(.13,marker.y+.045,.44),attached.reach*.60);
+      setHand(limb,hand,lean);
     }
   }
 
   function setLineLayout(input, previousCounts=[]) {
     lineInput=input;
-    let offset=0;
-    overviewCycle=makeCycle(input.auto).map(op=>{
-      const start=offset;
-      offset+=op.duration;
-      return {...op,start,end:offset};
-    });
     const maxCount=Math.max(...input.stages.map(stage=>stage.count));
     const halfRows=(maxCount-1)*3;
     const aisleZ=halfRows+3.25;
@@ -588,29 +634,16 @@ export function createView(host,onAssetStatus=()=>{}) {
       for(let unit=0;unit<stage.count;unit++) {
         const z=(unit-(stage.count-1)/2)*6;
         if(unit >= (previousCounts[index] ?? Infinity)) box(lineLayout,x,.032,z,stage.id==='frame'?6.6:3.45,.014,5.6,changedBay,false);
-        let attendant, tester, frameRig, accessGate;
+        let attendant, tester, frameBay, tool;
         if(stage.id==='frame' && snapshot) {
-          const frameCell=snapshot.clone();
-          frameCell.position.set(x,0,z);
-          frameCell.children.forEach(object=>{
-            if(object.userData.lineWorkpiece) object.visible=false;
-            if(object.name==='access-gate') object.rotation.y=-Math.PI/2;
-          });
-          accessGate=frameCell.getObjectByName('access-gate');
-          const moving=frameCell.getObjectByName('robot-motion');
-          frameRig=Object.fromEntries(Object.keys(rig).map(name=>[name,moving.getObjectByName(name)]));
-          frameRig.driver=frameRig.tool.getObjectByName('driver-bit');
-          frameRig.jaws=['left-jaw','right-jaw'].map(name=>frameRig.tool.getObjectByName(name));
-          attendant=cloneOperator();
-          attendant.body.visible=false;
-          frameCell.add(attendant.body);
-          lineLayout.add(frameCell);
+          frameBay=createFrameBay(input.auto,x,z);
+          lineLayout.add(frameBay.group);
         } else {
           box(lineLayout,x,.025,z,3.2,.05,3.7,aisle,false);
           box(lineLayout,x,.85,z,1.8,.08,1.15,table);
           for(const dx of [-.75,.75]) for(const dz of [-.43,.43]) box(lineLayout,x+dx,.42,z+dz,.07,.84,.07,steel);
           attendant=cloneOperator();
-          attendant.body.position.set(x+.42,0,z+.88);
+          attendant.body.position.set(x+.18,0,z+.71);
           attendant.body.rotation.y=Math.PI;
           attendant.body.visible=false;
           lineLayout.add(attendant.body);
@@ -635,7 +668,8 @@ export function createView(host,onAssetStatus=()=>{}) {
         indicator.userData.lineIndicator=true;
         const frameFixture=stage.id==='frame';
         const support=stage.id==='finish'?.934:stage.id==='avionics'?.917:.89;
-        markers.push({indicator,attendant,tester,frameRig,accessGate,x:frameFixture?x+fx:x,y:frameFixture?fy:support,z:frameFixture?z+fz:z,frameFixture});
+        if(attendant) tool=benchTool(stage.id,x,support,z);
+        markers.push({indicator,attendant,tester,frameBay,tool,stage:stage.id,x:frameFixture?x+fx:x,y:frameFixture?fy:support,z:frameFixture?z+fz:z,frameFixture});
       }
       lineMarkers.push({markers,waitingX,queuePitch});
     });
@@ -669,17 +703,21 @@ export function createView(host,onAssetStatus=()=>{}) {
         const fault=['repair','repair-wait','blocked','scrap-handling'].includes(unit.state);
         const wait=['staff-wait','planned-stop','rework'].includes(unit.state);
         marker.indicator.material.color.setHex(fault?0xb64334:wait?0xd39a32:unit.state==='idle'?0x79807d:0x397755);
-        if(marker.frameRig) {
+        if(marker.frameBay) {
           marker.phase=unit.frame;
+          marker.job=unit.job;
         }
-        if(marker.attendant&&!marker.frameRig) {
+        if(marker.attendant) {
           marker.attendant.body.visible=unit.resource==='operator';
           marker.task=unit.resource==='operator'?unit:null;
+          if(!marker.task) {
+            marker.tool.mesh.position.copy(marker.tool.rest);
+            marker.tool.mesh.visible=marker.stage!=='avionics'||unit.job===null;
+          } else marker.tool.mesh.visible=true;
         }
         if(marker.tester) marker.tester.visible=unit.state==='working'&&unit.resource==='machine';
-        if(unit.job!==null) {
-          const completed=['blocked','rework','scrap-handling'].includes(unit.state)||(marker.phase?.time??0)>=overviewCycle.find(op=>op.key==='clamp').start;
-          const model=completed?index+1:index;
+        if(unit.job!==null&&!marker.frameBay) {
+          const model=['blocked','rework','scrap-handling'].includes(unit.state)?index+1:index;
           placeJob(unit.job,model,marker.x,marker.y,marker.z,marker.frameFixture,marker.frameFixture?1:1.28);
         }
       });
@@ -706,46 +744,50 @@ export function createView(host,onAssetStatus=()=>{}) {
       if(marker.task) {
         const {progress,remaining,duration}=marker.task;
         const f=clamp(progress+Math.min(elapsed,remaining)/duration,0,1);
-        const reach=ease(f*5)*(1-ease((f-.8)*5));
-        reachOperator(marker.attendant,reach,V(.42,marker.y+.10,.81));
+        poseBench(marker,f);
       }
-      if(!marker.frameRig) continue;
-      const phase=marker.phase;
-      const time=phase?phase.time+phase.rate*Math.min(elapsed,phase.remaining):0;
-      const index=phase?overviewCycle.findIndex(op=>time<op.end):-1;
-      const op=overviewCycle[index];
-      marker.accessGate.rotation.y=0;
-      marker.attendant.body.visible=op?.resource==='operator';
-      const point=home.clone();
-      let driver=false;
-      if(op) {
-        const f=clamp((time-op.start)/op.duration,0,1);
-        const access=accessMotion(op.key,f,op.resource==='operator',overviewCycle[index-1]?.key==='unload'?workerOutput:workerApproach);
-        marker.accessGate.rotation.y=-Math.PI/2*access.gate;
-        const worker=marker.attendant;
-        if (worker.body.visible) {
-          worker.body.position.set(access.x,0,access.z);
-          worker.body.rotation.y=access.facing;
-          const contact=!['enter','exit'].includes(op.key);
-          reachOperator(worker,contact?ease(Math.sin(Math.PI*f)*2):0,V(access.x-fx,fy+.06,access.z-fz),.057);
-        }
-        if(op.resource==='robot'&&(parts.includes(op.key)||op.key==='unload')) {
-          const unloading=op.key==='unload';
-          const key=unloading?'top':op.key;
-          const pickup=(unloading?placement.top:inputs[key]).clone().add(grasp);
-          const delivery=(unloading?placement.top.clone().add(V(1.68,0,.13)):placement[key].clone()).add(grasp);
-          const grip=gripFraction, placementAt=unloading?1:partDelivery;
-          if(f<grip) carryPart(point,home,pickup,f/grip,.12);
-          else if(f<=placementAt) carryPart(point,pickup,delivery,(f-grip)/(placementAt-grip),.18);
-          else carryPart(point,delivery,home,(f-placementAt)/(1-placementAt),.10);
-        }
-        fasteningPose(point,op,overviewCycle[index-1],f);
-        driver=['pick','move','run','tighten','inspect','undock'].includes(op.key);
+      if(marker.frameBay) {
+        const phase=marker.phase;
+        const time=phase?phase.time+phase.rate*Math.min(elapsed,phase.remaining):0;
+        marker.frameBay.draw(marker.job,time);
       }
-      marker.frameRig.driver.visible=driver;
-      marker.frameRig.jaws.forEach(jaw=>{jaw.visible=!driver;});
-      poseRobot(marker.frameRig,point);
     }
+  }
+
+  function createFrameBay(auto,x,z) {
+    const group=new T.Group(), pairs=[];
+    group.position.set(x,0,z);
+    const moving=new Set([robot,operator,gate,beacon,scanLine,...Object.values(objects),...nutMarkers,...indicators,...rackScrews,
+      ...clamps.flatMap(({lever,toe})=>[lever,toe])]);
+    function bind(source,target) {
+      pairs.push([source,target]);
+      source.children.forEach((child,index)=>bind(child,target.children[index]));
+    }
+    for(const object of station.children) {
+      if(object===workRing||object===accessGuide||object.name==='floor-label'||guides.includes(object)) continue;
+      const copy=object.clone();
+      group.add(copy);
+      if(moving.has(object)) bind(object,copy);
+    }
+    const idle=new Cell({auto});
+    let previousJob=null, previousTime=-1, replay=createFrameReplay(auto);
+    return {
+      group,
+      draw(job,time) {
+        if(job===previousJob&&time===previousTime) return;
+        if(job!==previousJob&&job!==null) replay=createFrameReplay(auto);
+        previousJob=job;
+        previousTime=time;
+        paintFrame(job===null?idle:replay.seek(time),job!==null);
+        for(const [source,target] of pairs) {
+          target.position.copy(source.position);
+          target.quaternion.copy(source.quaternion);
+          target.scale.copy(source.scale);
+          target.material=source.material;
+          target.visible=source.visible;
+        }
+      },
+    };
   }
 
   function setLayout({cells,operators,bays}) {
@@ -853,10 +895,11 @@ export function createView(host,onAssetStatus=()=>{}) {
     if (!needsRender && !motionDirty) return;
     if (!webgl && now-lastRender<33) return;
     renderer.render(scene,camera);
+    const margin=84/Math.max(1,host.clientWidth)*100;
     if(cameraMode==='line') stageButtons.forEach((button,index)=>{
       const point=V((index-2)*7,1,1.5).project(camera);
       button.hidden=(lineFocusedStage!==null&&lineFocusedStage!==index)||Math.abs(point.x)>.91||Math.abs(point.y)>.86;
-      button.style.left=(50+point.x*50)+'%';
+      button.style.left=clamp(50+point.x*50,margin,100-margin)+'%';
       button.style.top=(50-point.y*50)+'%';
     });
     lastRender=now;
@@ -884,12 +927,21 @@ export function createView(host,onAssetStatus=()=>{}) {
       render(now,false);
       return;
     }
+    paintFrame(cell,true);
+    if (!snapshot) captureLayout();
+    if (selectedPart) updateGuides();
+    else for (const guide of guides) guide.visible=false;
+    render(now,changed);
+  }
+
+  function paintFrame(cell,hasKit) {
     const op=cell.op;
     const executing=cell.inFlight;
     const gripAt=op?.resource==='operator'&&parts.includes(op.key)? .29:gripFraction;
     const f=op?clamp(cell.elapsed/op.duration,0,1):0;
-    const delivery=op?.key==='unload'?(op.resource==='operator'?.93:1):partDelivery;
-    const carry=clamp((f-gripAt)/(delivery-gripAt),0,1);
+    const delivery=partDelivery;
+    const handling=handlingFrame(f,gripAt,delivery);
+    const carry=handling.travel;
     const outputOffset=V(1.68,0,.13);
     const transfer=V(0,0,0);
     if (cell.parts.top==='output') transfer.copy(outputOffset);
@@ -898,6 +950,7 @@ export function createView(host,onAssetStatus=()=>{}) {
     }
     for(const key of parts){
       const obj=objects[key], placed=cell.parts[key]!=='tray', pos=placement[key];
+      obj.visible=hasKit;
       obj.position.copy(placed?pos:inputs[key]);
       const ai=key.startsWith('arm')?Number(key.at(-1)):-1;
       obj.rotation.y=ai<0?0:placed?-angles[ai]:0;
@@ -938,11 +991,11 @@ export function createView(host,onAssetStatus=()=>{}) {
         const pickup=(unloading?placement.top:inputs[piece]).clone().add(grasp);
         const gripPoint=objects[piece].position.clone().add(grasp);
         if(f<gripFraction) carryPart(tip,home,pickup,f/gripFraction,.12);
-        else if(f<=partDelivery||unloading) tip.copy(gripPoint);
+        else if(handling.attached) tip.copy(gripPoint);
         else carryPart(tip,gripPoint,home,(f-partDelivery)/(1-partDelivery),.10);
       }
       fasteningPose(tip,op,previous,f);
-    } else if (cell.status==='complete' && cell.auto) tip.copy(objects.top.position).add(grasp);
+    }
     const operatorTask=op?.resource==='operator' && !['enter','exit'].includes(op.key);
     const operatorWorking=executing&&operatorTask;
     const workPoint=V(fx,fy+.045,fz);
@@ -958,37 +1011,35 @@ export function createView(host,onAssetStatus=()=>{}) {
     operator.position.set(access.x,0,access.z);
     let stride=access.stride;
     if(operatorWorking && parts.includes(op.key)) {
-      const outbound=ease(f/.26);
-      const inbound=ease((carry-.2)/.58);
-      operator.position.lerpVectors(workerApproach,workerPickup,outbound-inbound);
-      operator.position.x+=(inputs[op.key].x-workerPickup.x)*(outbound-inbound);
-      stride=workerPickup.distanceTo(workerApproach)*(outbound+inbound);
+      const pickup=V(inputs[op.key].x,0,1.14);
+      const approach=ease(f/gripAt);
+      const carried=ease((carry-.20)/.60);
+      operatorCarryStance(operator.position,workerApproach,pickup,f,handling,gripAt);
+      stride=workerApproach.distanceTo(pickup)*(approach+carried);
     } else if(operatorWorking&&op.key==='unload') {
-      const travel=ease((carry-.2)/.58);
+      const travel=ease((carry-.20)/.60);
       operator.position.lerpVectors(workerApproach,workerOutput,travel);
       stride=workerApproach.distanceTo(workerOutput)*travel;
     }
     operator.rotation.y=access.facing;
+    const workingLean=operatorWorking?operatingLean*handling.reach:0;
+    leanBody([torso,head,helmet],workingLean);
     for (const {sign,atShoulder,sleeve,forearm,glove,hip,thigh,shin,foot} of workerLimbs) {
       // During travel the feet alternate. Each stride starts and ends at the neutral stance.
       const phase=stride*Math.PI*4+(sign===1?Math.PI:0);
       const walking=operatorWorking&&([...parts,'unload'].includes(op.key))||executing&&['enter','exit'].includes(op.key);
-      const walk=walking?Math.sin(stride*Math.PI*2)**2:0;
+      const walk=walking?walkingEnvelope(op.key,f,carry,gripAt,previous?.key==='unload'):0;
       const swing=Math.sin(phase)*.15*walk, lift=Math.max(0,Math.cos(phase))*.075*walk;
       const ankle=V(sign*.069,.08+lift,swing), knee=V(sign*.069,.55+lift/2,swing/2+.07*walk);
       setLine(thigh,hip,knee);
       setLine(shin,knee,ankle);
       foot.position.set(ankle.x,ankle.y-.04,ankle.z+.038);
       const reaching=op?.key==='prepare'?ease(f/.16)*(1-ease((f-.86)/.14)):op?.key==='wire'?ease(Math.sin(Math.PI*f)*3):
-        op?.key==='unload'?ease(f/gripAt)*(1-ease((f-delivery)/(1-delivery))):
-        ease((f-.18)/(gripAt-.18))*(1-ease((f-partDelivery)/(1-partDelivery)));
+        handling.reach;
       const reach=operatorWorking?reaching:0;
-      const atElbow=V(sign*.18,1.13+.07*reach,.05+.2*reach);
       const atHand=V(sign*.16,1.05,.12-swing*.38);
-      if (operatorWorking) atHand.lerp(V(operator.position.x-workPoint.x+sign*.046,workPoint.y+.035,operator.position.z-workPoint.z),reach);
-      setLine(sleeve,atShoulder,atElbow);
-      setLine(forearm,atElbow,atHand);
-      glove.position.copy(atHand);
+      if (operatorWorking) atHand.lerp(gloveTarget(V(0,0,0),operator.position,workPoint,sign),reach);
+      setHand({atShoulder,sleeve,forearm,glove},atHand,workingLean);
     }
     workRing.visible=executing;
     if (executing) {
@@ -1002,45 +1053,42 @@ export function createView(host,onAssetStatus=()=>{}) {
     toolSpin.rotation.y=executing&&['run','tighten'].includes(op.key)?f*Math.PI*16:0;
     bit.visible=cell.driver;jaw1.visible=jaw2.visible=!cell.driver;
     heldScrew.visible=cell.screw!==null;
+    const rotatingPart=executing&&op.resource==='robot'&&parts.includes(op.key);
+    tool.rotation.y=rotatingPart?objects[op.key].rotation.y*(1-ease((f-delivery)/(1-delivery))):0;
     const jawGap=executing&&op.resource==='robot'&&(parts.includes(op.key)||op.key==='unload')
-      ? .043-.018*ease(f/gripFraction)+.018*(op.key==='unload'?0:ease((f-partDelivery)/.12)) : .033;
+      ? .043-.018*ease(f/gripFraction)+.018*ease((f-partDelivery)/(1-partDelivery)) : .033;
     jaw1.position.x=-jawGap;jaw2.position.x=jawGap;
-    if (!snapshot) {
-      // Reuse the existing frame meshes for recognizable workpieces at line scale.
-      for(let stage=0;stage<=5;stage++) {
-        const model=new T.Group();
-        for(const key of parts) {
-          if(key!=='base' && stage<2) continue;
-          const mesh=objects[key].clone();
-          mesh.visible=true;
-          mesh.position.copy(placement[key]).sub(V(fx,fy,fz));
-          if(key.startsWith('arm')) mesh.rotation.y=-angles[Number(key.at(-1))];
-          model.add(mesh);
-        }
-        if(stage>=3) box(model,0,.094,0,.052,.026,.042,blue);
-        if(stage===5) {
-          for(const angle of angles) {
-            const prop=box(model,Math.cos(angle)*.25,.091,Math.sin(angle)*.25,.13,.008,.022,steel);
-            prop.rotation.y=-angle+.3;
-          }
-        }
-        model.userData.supportOffset=-new T.Box3().setFromObject(model).min.y;
-        jobModels.push(model);
+  }
+
+  function captureLayout() {
+    // Reuse the existing frame meshes for recognizable workpieces at line scale.
+    for(let stage=0;stage<=5;stage++) {
+      const model=new T.Group();
+      for(const key of parts) {
+        if(key!=='base' && stage<2) continue;
+        const mesh=objects[key].clone();
+        mesh.visible=true;
+        mesh.position.copy(placement[key]).sub(V(fx,fy,fz));
+        if(key.startsWith('arm')) mesh.rotation.y=-angles[Number(key.at(-1))];
+        model.add(mesh);
       }
-      snapshot=new T.Group();
-      for (const object of station.children) {
-        if (object!==workRing && object!==scanLine && object!==accessGuide && object.name!=='station-operator' && object.name!=='floor-label' && !guides.includes(object)) {
-          const copy=object.clone();
-          // Captured static cell geometry is reused in the line overview. Unit
-          // geometry is drawn separately at the location given by the shift trace.
-          if(Object.values(objects).includes(object)) copy.userData.lineWorkpiece=true;
-          snapshot.add(copy);
+      if(stage>=3) box(model,0,.094,0,.052,.026,.042,blue);
+      if(stage===5) {
+        for(const angle of angles) {
+          const prop=box(model,Math.cos(angle)*.25,.091,Math.sin(angle)*.25,.13,.008,.022,steel);
+          prop.rotation.y=-angle+.3;
         }
+      }
+      model.userData.supportOffset=-new T.Box3().setFromObject(model).min.y;
+      jobModels.push(model);
+    }
+    snapshot=new T.Group();
+    for (const object of station.children) {
+      if (object!==workRing && object!==scanLine && object!==accessGuide && object.name!=='station-operator' && object.name!=='floor-label' && !guides.includes(object)) {
+        const copy=object.clone();
+        snapshot.add(copy);
       }
     }
-    if (selectedPart) updateGuides();
-    else for (const guide of guides) guide.visible=false;
-    render(now,changed);
   }
   return {animate,setCamera,setLayout,highlight,setSupplyPlacement,setShiftState,setLineLayout,setLineState,focusLineStage,setStationSelection(handle){stationSelection=handle;}};
 }
