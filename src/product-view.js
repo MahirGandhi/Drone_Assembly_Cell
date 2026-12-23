@@ -52,7 +52,7 @@ function profile(parent, points, thickness, finish, holes = []) {
 
 export function createProductView(host, onSelect, {onExpand, onRotationChange, onCameraChange, onPaint, onTarget, onAutoplay, calloutParts = []} = {}) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xeeeae2);
+  scene.background = new THREE.Color(0xf2f4f6);
   scene.add(new THREE.HemisphereLight(0xfffbf2,0xb3a79b,2.3));
   const light = new THREE.DirectionalLight(0xf5f0e5,2.5);
   light.position.set(-2,4,3);

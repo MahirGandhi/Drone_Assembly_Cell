@@ -20,11 +20,6 @@ export function initReferenceComparison({onLoad}) {
     const id=++request;
     const minutes=Number(pause.value);
     const setups=referenceSetups(baseline.input,minutes);
-    const describe=({input,output})=>{
-      const delta=output.good-input.target;
-      return delta===0?'Meets target':delta<0?`${-delta} short`:`${delta} above target`;
-    };
-    const paused=minutes>0?` · ${minutes}-minute pause halfway through`:'';
     status.textContent='Calculating simulated output…';
     results.setAttribute('inert','');
     try {
@@ -33,18 +28,19 @@ export function initReferenceComparison({onLoad}) {
       }))));
       const runs=await cache.get(minutes);
       if(id!==request) return;
-      results.innerHTML=runs.map((run,index)=>{
+      const rows=runs.map((run,index)=>{
         const {equipment,area}=designMetrics(run.input);
-        return `<article><h3>${run.name}</h3><p class="setup-output"><strong>${run.output.good}</strong> <span>${describe(run)}</span></p>
-          <p>${equipment} workstations · ${area.toFixed(0)} m² equipment footprint</p>
-          <button type="button" data-setup="${index}" aria-label="Open ${run.name.toLowerCase()} in the simulator">Open in simulator</button></article>`;
+        return `<tr><th scope="row">${run.name}
+          <button type="button" data-setup="${index}" aria-label="Open ${run.name.toLowerCase()} in the simulator">Open in simulator</button></th>
+          <td>${run.output.good}</td><td>${equipment}</td><td>${area.toFixed(0)}</td></tr>`;
       }).join('');
+      results.innerHTML=`<table aria-label="Simulated line setup results"><thead><tr>
+        <th scope="col">Setup</th><th scope="col">Good drones</th><th scope="col">Workstations</th><th scope="col">Equipment area (m²)</th>
+        </tr></thead><tbody>${rows}</tbody></table>`;
       for(const button of results.querySelectorAll('button')) {
         button.onclick=()=>onLoad(runs[Number(button.dataset.setup)].input);
       }
-      status.textContent='Simulated output per shift'+paused+'.';
-      if(minutes===0) byId('hero-comparison').textContent=
-        `Modeled per shift: ${runs[0].output.good} with operator loading, ${runs[1].output.good} with robot loading, ${runs[2].output.good} with a second frame station.`;
+      status.textContent=minutes===0?'':`The model pauses production for ${minutes} minutes at the midpoint of the shift.`;
     } catch(error) {
       cache.delete(minutes);
       if(id===request) status.textContent='The comparison could not be calculated. Try another pause length.';
@@ -57,7 +53,7 @@ export function initReferenceComparison({onLoad}) {
     baseline=study;
     cache=new Map();
     byId('setup-comparison-context').textContent=
-      `${study.input.seconds/60} minutes · ${study.input.operators} operators. All three setups use robotic fastening.`;
+      `The model compares three setups against a target of ${study.input.target} good drones in a ${study.input.seconds/60}-minute shift with ${study.input.operators} operators.`;
     pause.disabled=false;
     render();
   };

@@ -183,7 +183,6 @@ function selectCamera(key) {
 for (const key of ['top','iso','focus']) byId(key).onclick=()=>{guidedCamera=false;selectCamera(key);};
 
 initProductTour({onStation:index=>{
-  lineStudy.closeGuide();
   if(cameraKey!=='line') selectCamera('line');
   lineStudy.selectStation(index);
   byId('station').scrollIntoView({block:'start'});
@@ -398,12 +397,9 @@ lineStudy=initLineStudy({
     renderHowBaseline(study);
     referenceComparison(study);
   },
-  onTrack:id=>view?.trackFrame(id),
-  onWholeLine:()=>view?.setCamera('line'),
 });
 view?.setStationSelection(index=>lineStudy.selectStation(index));
 byId('workspace-cell').onclick=()=>{
-  lineStudy.closeGuide();
   lineStudy.closeFrame();
   selectCamera(liveCamera);
 };
@@ -413,18 +409,9 @@ function openDashboard() {
   station.focus({preventScroll:true});
   station.scrollIntoView({block:'start',behavior:'instant'});
 }
-byId('follow-project-frame').onclick=()=>{
-  lineStudy.openGuide();
-  const guide=byId('guided-handoff');
-  if(!guide.hidden) {
-    guide.scrollIntoView({block:'start'});
-    guide.focus({preventScroll:true});
-  }
-};
 byId('workspace-line').onclick=()=>lineStudy.focus();
 byId('line-camera').onclick=()=>{lineStudy.focus();view?.setCamera('line');};
 pages=initPages({onOpenDashboard:openDashboard,onOpenFault(){
-  lineStudy.closeGuide();
   lineStudy.closeFrame();
   selectCamera('iso');
   byId('fault').closest('details').open=true;
@@ -442,6 +429,6 @@ pages=initPages({onOpenDashboard:openDashboard,onOpenFault(){
   byId('fault').value='nut';
   reset();
   byId('run').focus({preventScroll:true});
-},onLeaveSimulator(){lineStudy.closeGuide();lineStudy.pause();shiftPlaying=false;byId('shift-play').textContent='Play shift';if(['running','waiting'].includes(cell.status)){cell.stop();refresh();}}});
+},onLeaveSimulator(){lineStudy.pause();shiftPlaying=false;byId('shift-play').textContent='Play shift';if(['running','waiting'].includes(cell.status)){cell.stop();refresh();}}});
 selectCamera('line');
 lineStudy.calculate(false,false);

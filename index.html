@@ -15,12 +15,10 @@
   <div class="product-plate">
     <div class="product-intro">
       <h1 id="product-tour-title">X500 Drone Assembly Line</h1>
-      <p>I designed a five-station assembly line and modeled what it would take to build 105 drones in one shift.</p>
+      <p>I designed a five-station line for the X500 and used the simulation to compare fixture loading, staffing, and production output.</p>
       <div class="project-actions">
-        <button class="primary" type="button" id="follow-project-frame" disabled>Follow one frame</button>
         <a href="#setup-comparison">Compare line setups</a>
       </div>
-      <p id="hero-comparison" aria-live="polite">Calculating the shift comparison…</p>
     </div>
     <div class="product-model">
       <div class="product-art" id="product-scene">
@@ -43,7 +41,7 @@
 <main id="simulation-workspace">
   <section id="setup-comparison" aria-labelledby="setup-comparison-title" tabindex="-1">
     <div class="setup-heading">
-      <div><h2 id="setup-comparison-title">Can the line build 105 drones?</h2><p id="setup-comparison-context"></p></div>
+      <div><h2 id="setup-comparison-title">Line setup comparison</h2><p id="setup-comparison-context"></p></div>
       <label>Pause halfway through the shift<select id="setup-pause" disabled>
         <option value="0">No pause</option><option value="5">5 minutes</option><option value="10">10 minutes</option>
         <option value="15">15 minutes</option><option value="30">30 minutes</option>
@@ -112,7 +110,7 @@
       </div>
     </details>
     <section class="line-study" id="line-study" aria-labelledby="line-title">
-      <div class="line-heading"><div><h2 id="line-title">Design the assembly line</h2></div><span class="evidence-tag">Planning assumptions</span></div>
+      <div class="line-heading"><div><h2 id="line-title">Line settings</h2></div><span class="evidence-tag">Planning assumptions</span></div>
       <form id="line-form">
         <div class="line-primary-fields">
           <label>Required good units per shift<input name="target" type="number" min="1" max="2000" value="105" required></label>
@@ -159,21 +157,16 @@
 
   <section class="view" id="station" aria-label="3D assembly line" tabindex="-1">
     <div class="camera-toolbar" role="group" aria-label="Camera views">
-      <div class="camera-name"><small>CAMERA</small><strong id="camera-label">Isometric</strong></div>
+      <div class="camera-name"><small>Camera</small><strong id="camera-label">Isometric</strong></div>
       <div class="view-buttons">
         <button data-camera-scope="cell" id="top" aria-pressed="false">Top</button>
         <button data-camera-scope="cell" id="iso" aria-pressed="true">Isometric</button>
         <button data-camera-scope="cell" id="focus" aria-pressed="false">Fixture</button>
         <button data-camera-scope="cell" id="plan" aria-pressed="false">Shift layout</button>
-        <button id="watch-cell" type="button" hidden>Follow frame assembly</button>
+        <button id="watch-cell" type="button" hidden>Frame close-up</button>
         <button id="line-camera" aria-pressed="true">Reset line view</button>
       </div>
     </div>
-    <section id="guided-handoff" aria-labelledby="guided-title" hidden tabindex="-1">
-      <div class="guided-heading"><h2 id="guided-title"></h2><button id="guided-close" type="button">Back to shift</button></div>
-      <nav id="guided-steps" aria-label="Follow the frame"></nav>
-      <p id="guided-event" role="status"></p>
-    </section>
     <div class="line-playback" id="line-playback" hidden>
       <button type="button" id="line-play">Play shift</button>
       <button type="button" id="line-step" hidden>Next operation</button>
@@ -193,7 +186,6 @@
     <div class="viewport">
       <div id="scene"></div>
       <div id="scene-stations" aria-label="Workstations on the floor"></div>
-      <span id="tracked-frame" aria-hidden="true" hidden></span>
       <div id="frame-replay-readout" hidden><strong id="frame-replay-job"></strong><span id="frame-replay-operation"></span></div>
       <div id="scene-readout" hidden><strong id="scene-step"></strong><span id="scene-feedback"></span></div>
       <div class="station-bottom">
@@ -204,7 +196,7 @@
       </div>
     </div>
     <section class="production-dashboard" id="production-dashboard" aria-labelledby="production-dashboard-title" hidden>
-      <header><div><h2 id="production-dashboard-title">Production dashboard</h2><p>Simulated shift · assumed inputs</p></div><p id="dashboard-scenario"></p></header>
+      <header><div><h2 id="production-dashboard-title">Production dashboard</h2><p>Simulated shift</p></div><p id="dashboard-scenario"></p></header>
       <p id="dashboard-stale" hidden>Inputs changed. Recalculate to update the dashboard.</p>
       <div class="dashboard-layout">
         <dl class="dashboard-kpis">
@@ -265,38 +257,34 @@
 </div>
 <section id="engineering-basis" class="basis-page" aria-labelledby="basis-title" hidden>
   <h1 id="basis-title">How the line works</h1>
-  <figure class="process-flow">
-    <figcaption>Modeled station times · operator loading</figcaption>
+  <section class="process-flow" aria-labelledby="process-heading">
+    <h2 id="process-heading">Assembly sequence</h2>
+    <p>The times below are model inputs for operator loading. The simulator releases the frame after all 16 joints pass.</p>
     <ol id="how-route" class="why-route" aria-label="Assembly order"></ol>
-    <p>All 16 frame joints must pass before the frame moves on.</p>
-  </figure>
+  </section>
   <section class="how-summary" aria-labelledby="how-result-title">
-    <div>
-      <h2 id="how-result-title">Does robot loading meet the target?</h2>
-      <p id="how-results-context"></p>
-    </div>
-    <div id="how-results"></div>
+    <h2 id="how-result-title">Effect of robot loading on output</h2>
+    <p id="how-results"></p>
   </section>
   <figure class="fixture-proof">
     <img src="/models/x500-fixture-evidence.png" width="1000" height="490" alt="Top view of the X500 plate with 16 fastening axes, and a section showing a frame supported, located and held below the driver">
     <figcaption>
-      <h2>Hold the frame. Check all 16 joints.</h2>
-      <p>The fixture concept supports and locates the plate, holds the nuts below it, and leaves room for the driver above.</p>
-      <p><strong>CAD check.</strong> The simplified driver probes cleared all 16 axes. The upper plate showed four overlaps as it reached its seat.</p>
-      <p><strong>Physical check.</strong> Try the actual plate, arms, leads and driver in the fixture before committing to the sequence.</p>
+      <h2>Fixture and driver access</h2>
+      <p>The proposed fixture locates the lower plate and holds the nuts from below so the driver can reach the screws from above.</p>
+      <p>In the CAD model, the simplified driver cleared all 16 screw positions. The upper plate overlapped the arms at four points near its seated position. The fit and tool access still need a check with the actual hardware.</p>
       <a href="https://github.com/MahirGandhi/Drone_Assembly_Cell/blob/main/docs/engineering/reference-access.md">Read the CAD check</a>
     </figcaption>
   </figure>
   <div class="how-actions">
     <button id="how-dashboard" type="button" class="primary">Open line simulator</button>
-    <button id="how-fault" type="button">Try a missing nut</button>
+    <button id="how-fault" type="button">Simulate a missing nut</button>
   </div>
   <details class="engineering-status how-method">
     <summary>Model notes and sources</summary>
     <div id="how-recipe" class="how-recipe"></div>
     <p id="how-shift-inputs"></p>
     <p id="how-metrics"></p>
-    <h3>What a full buffer looks like</h3>
+    <h3>Example of a blocked transfer</h3>
     <div id="how-trace"></div>
   <h2>Product requirements and process checks</h2>
   <p>The assembly route starts with purchased parts and prepared motor/ESC arm modules. Product requirements determine the assembly checks. The model then accounts for the time and resources those operations consume.</p>
@@ -340,8 +328,8 @@
 
 <dialog class="about-station" id="about-station" aria-labelledby="about-title">
   <div class="about-heading"><h2 id="about-title">Why I built this project</h2><form method="dialog"><button autofocus aria-label="Close About">Close</button></form></div>
-  <p>I built this project to learn how to turn a product design into an assembly process. I wanted to work through how the parts should be located and fastened, what the fixture needs to do, and where to check the work before it moves downstream.</p>
-  <p>I also wanted to see how a decision at one station affects the rest of the line. The simulation gave me a way to compare operator and robot loading and see how each choice affects throughput and where work piles up.</p>
+  <p>I built this project to practice designing an assembly process from a product model. I worked through how the fixture would locate the frame, how the joints would be fastened, and which checks would determine when an assembly could move on.</p>
+  <p>I used the shift simulation to compare operator and robot loading and see where work would wait under each setup.</p>
 </dialog>
 
 <script type="module" src="/src/main.js"></script></body></html>

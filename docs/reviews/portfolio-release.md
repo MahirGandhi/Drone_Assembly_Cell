@@ -100,3 +100,8 @@
 - The comparison keeps three operators and the target of 105. Nominal simulated outputs are 94 with operator loading, 105 with robot loading and 112 with a second frame workstation. A ten-minute scheduled pause halfway through gives 91, 103 and 110. The pause is applied to work for all three setups. These are model outcomes under the same planning assumptions.
 - How surfaces a drawing based on the nominal X500 joint map and a separately labeled fixture sketch. The original access study still reports the four upper-plate overlaps and the limits of the simplified driver checks. The missing-nut example uses the existing hold and recovery logic.
 - Verification exercised the guided handoff, example setup import, editable pause, direct How link, mobile layout and protection of the active fault run. See the automated guide and reference-setup checks.
+
+## Interface typography, colour and comparison tables
+
+- The Project and How pages use white surfaces, graphite text, slate controls and navy links. The setup comparison is a table, and the station sequence and dashboard figures use ruled rows. The line accounts for workstation time in a labeled monochrome chart. Equipment markings in the 3D simulation still correspond to the cell legend.
+- Removed the guided single-frame tour, including its controls and marker. Shift playback and the frame close-up continue to use the existing trace. How describes the fixture, nominal CAD findings and the planned physical check in ordinary prose.

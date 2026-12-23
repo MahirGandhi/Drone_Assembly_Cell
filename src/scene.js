@@ -99,15 +99,6 @@ export function createView(host,onAssetStatus=()=>{}) {
   });
   const lineJobs=new T.Group();
   const jobMeshes=new Map();
-  const frameTag=document.getElementById('tracked-frame');
-  let trackedFrame=null;
-
-  function trackFrame(id) {
-    trackedFrame=id;
-    frameTag.hidden=true;
-    if(id!==null) frameTag.textContent='Frame '+id;
-    needsRender=true;
-  }
   const shuttleShell=mat(0x477474);
   const prepGlove=mat(0xc7a778);
   const jobModels=[];
@@ -501,7 +492,7 @@ export function createView(host,onAssetStatus=()=>{}) {
     renderer.domElement.style.touchAction=controls.enabled?'none':'pan-y';
     ground.scale.set(wholeLine?3:1,1,wholeLine?3:1);grid.scale.setScalar(wholeLine?3:1);
     controls.target.set(next==='focus'?fx:0,next==='focus'?fy:0,next==='focus'?fz:.12);
-    scene.background.setHex(wholeLine?0xe4e9e7:0xeeeae2);
+    scene.background.setHex(wholeLine?0xe8ebee:0xeff1f3);
     if (wholeLine) {
       lineFocusedStage=null;
       camera.position.set(5.5,25,24);fitLine();
@@ -1242,13 +1233,6 @@ export function createView(host,onAssetStatus=()=>{}) {
       button.style.left=clamp(50+point.x*50,margin,100-margin)+'%';
       button.style.top=(50-point.y*50)+'%';
     });
-    const tracked=cameraMode==='line'&&jobMeshes.get(trackedFrame);
-    const tagPosition=tracked&&tracked.position.clone().add(V(0,.47,0)).project(camera);
-    frameTag.hidden=!tagPosition||Math.abs(tagPosition.x)>.94||Math.abs(tagPosition.y)>.94;
-    if(!frameTag.hidden) {
-      frameTag.style.left=clamp((tagPosition.x+1)*50,7,93)+'%';
-      frameTag.style.top=(1-tagPosition.y)*50+'%';
-    }
     lastRender=now;
     needsRender=false;
     motionDirty=false;
@@ -1446,5 +1430,5 @@ export function createView(host,onAssetStatus=()=>{}) {
       }
     }
   }
-  return {animate,setCamera,setLayout,highlight,setSupplyPlacement,setShiftState,setLineLayout,setLineState,focusLineStage,trackFrame,setStationSelection(handle){stationSelection=handle;}};
+  return {animate,setCamera,setLayout,highlight,setSupplyPlacement,setShiftState,setLineLayout,setLineState,focusLineStage,setStationSelection(handle){stationSelection=handle;}};
 }

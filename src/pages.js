@@ -117,9 +117,8 @@ function renderRecipe() {
 
 async function renderHowResults(input,nominal) {
   const comparison = await simulateLine({...input,auto:true,stages:input.stages.map((stage,index)=>index===1?{...stage,seconds:192.6,touch:36}:stage)});
-  const result=(label,value)=>`<div><dt>${label}</dt><dd>${value}</dd></div>`;
-  document.getElementById('how-results-context').textContent=`Target: ${input.target} good assemblies in ${input.seconds/60} min with ${input.operators} operators. Both setups use robotic fastening.`;
-  document.getElementById('how-results').innerHTML=`<dl aria-label="Modeled good assemblies per shift">${result('Operator loading',nominal.good)}${result('Robot loading',comparison.good)}</dl>`;
+  document.getElementById('how-results').textContent=
+    `In a ${input.seconds/60}-minute shift with ${input.operators} operators, the model produces ${nominal.good} good assemblies with operator loading and ${comparison.good} with robot loading, against a target of ${input.target}. Both setups use robotic fastening.`;
   document.getElementById('how-metrics').textContent=
     `Takt = ${input.seconds.toLocaleString('en-US')} ÷ ${input.target} = ${(input.seconds/input.target).toFixed(0)} s. Operator-loading WIP = ${nominal.parts.length} admitted − ${nominal.good} accepted − ${nominal.scrap} scrapped = ${nominal.wip}.`;
 }
@@ -127,7 +126,7 @@ async function renderHowResults(input,nominal) {
 export function renderHowBaseline({input,nominal}) {
   renderRecipe();
   renderHowResults(input,nominal).catch(()=>{
-    document.getElementById('how-results-context').textContent='The loading comparison could not be calculated.';
+    document.getElementById('how-results').textContent='The loading comparison could not be calculated.';
   });
   const route = document.getElementById('how-route');
   const stages=['Lower-frame prep','Frame assembly','Avionics','Bench checks','Final assembly'];
