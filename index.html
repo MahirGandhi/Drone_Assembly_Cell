@@ -101,10 +101,20 @@
         <details class="line-details"><summary>Layout limits and priorities</summary><div class="line-extended-fields" id="line-objective-fields"></div><p>Demand is the first constraint. Weights rank equipment or priced capital, operator count and equipment footprint among the evaluated feasible designs. Unpriced equipment uses resource count as a proxy. This bounded search does not prove a global optimum or include installation economics, aisles or qualified safety spacing.</p></details>
         </details>
         <p id="line-takt"></p>
-        <div class="actions"><button class="primary" type="submit" value="run">Run comparison</button><button type="submit" id="suggest-layout" value="search" hidden>Suggest a layout</button><span id="line-calculating" role="status"></span></div>
+        <div class="actions line-run-action">
+          <button class="primary" type="submit" id="run-current-setup" aria-describedby="line-run-purpose">Run current setup</button>
+          <span id="line-run-purpose">Updates the forecast and 3D replay using these settings.</span>
+        </div>
       </form>
       <p id="line-error" role="alert" hidden></p>
-      <p id="line-result-state" class="result-state" role="status"></p>
+      <div class="line-run-result">
+        <p id="line-result-state" class="result-state" role="status"></p>
+        <div id="layout-next-step" class="layout-next-step" hidden>
+          <button type="button" id="suggest-layout" aria-describedby="layout-purpose">Test alternative layouts</button>
+          <span id="layout-purpose">Try different operator and workstation counts.</span>
+        </div>
+        <p id="line-calculating" role="status"></p>
+      </div>
 
 
 
@@ -147,7 +157,7 @@
     </div>
     <div id="line-proposal" class="line-proposal" hidden>
       <p id="layout-suggestion" role="status"></p>
-      <div class="proposal-actions"><button id="preview-layout" type="button" aria-pressed="false">Show proposed layout</button><button type="button" id="apply-layout" class="primary">Use this layout</button></div>
+      <div class="proposal-actions"><button id="preview-layout" type="button" aria-pressed="false">Preview on floor</button><button type="button" id="apply-layout" class="primary">Apply layout</button></div>
     </div>
     <div class="factory-grid">
     <div class="viewport">

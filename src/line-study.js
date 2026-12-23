@@ -10,6 +10,7 @@ const names={working:'Working',rework:'Repair and recheck','scrap-handling':'Scr
 export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},onBaseline=()=>{},onFrameView=()=>{}}) {
   const form=byId('line-form'),initial=defaultLineInputs();
   let baseline,study,suggestion,playing=false,time=0,last=performance.now(),lastUI=0,busy=false,stale=true;
+  const searchButton=byId('suggest-layout');
   const stationNames=['Lower-frame prep','Frame assembly','Avionics installation','Bench test','Final assembly & inspection'];
   initial.auto=false;
   Object.assign(initial.stages[1],{seconds:220.6,touch:93});
@@ -106,7 +107,8 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
   function setAvailability() {
     const disabled=!study||stale||busy;
     for(const id of ['line-play','line-time','line-export','line-step']) byId(id).disabled=disabled;
-    byId('suggest-layout').hidden=disabled||study.nominal.good>=study.input.target;
+    byId('layout-next-step').hidden=!study||stale||Boolean(suggestion)||study.nominal.good>=study.input.target;
+    searchButton.disabled=busy;
     for(const input of byId('station-detail-inputs').querySelectorAll('input')) input.disabled=busy;
     byId('apply-layout').disabled=busy;
     byId('preview-layout').disabled=busy;
@@ -122,9 +124,9 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     suggestion=undefined;
     byId('line-proposal').hidden=true;
   }
-  function markStale(message='Inputs changed. Run the comparison again to update the results and replay.') {
+  function markStale(message='Settings changed. Run the current setup to update the result.') {
     pause();closeFrame();stale=true;clearSuggestion();updateTakt();setAvailability();
-    byId('line-result-state').textContent=study?'Previous calculation: '+message:message;
+    byId('line-result-state').textContent=message;
     byId('line-result-state').dataset.stale='true';
     byId('line-results').dataset.stale=String(Boolean(study));
     byId('dashboard-stale').hidden=!study;
@@ -195,7 +197,9 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     byId('line-study').querySelector('.evidence-tag').textContent='Simulation · assumed inputs';
     byId('line-result-state').dataset.stale='false';
     const gap=study.input.target-study.nominal.good;
-    byId('line-result-state').textContent=gap===0?'Current layout meets the target.':gap>0?`${gap} ${gap===1?'unit':'units'} short at current capacity. Test a layout to see what would close the gap.`:`Current layout meets the target by ${-gap} ${gap===-1?'unit':'units'}.`;
+    const verdict=gap===0?'Target met.':gap>0?`${gap} short.`:`${-gap} above target.`;
+    byId('line-result-state').textContent=
+      `Current setup · ${study.nominal.good} of ${study.input.target} good assemblies per shift. ${verdict}`;
     dashboardScenario(current);
     byId('dashboard-scenario').textContent=(preview?'Proposed · ':'Applied · ')+byId('dashboard-scenario').textContent;
     const counts=preview?study.input.stages.map(stage=>stage.count):changedCounts;
@@ -204,7 +208,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
   }
   async function calculate(search=false,focus=true) {
     if(busy) return;
-    if(!search) markStale('Recalculation requested.');
+    if(!search) markStale('');
     else if(stale||!study||study.nominal.good>=study.input.target) return;
     else pause();
     const invalid=[...form.elements].find(control=>control.willValidate&&!control.validity.valid);
@@ -248,6 +252,10 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
       byId('line-calculating').textContent='';
       busy=false;
       setAvailability();
+      if(search&&suggestion) {
+        const next=byId('preview-layout');
+        (next.hidden?byId('layout-suggestion'):next).focus({preventScroll:true});
+      }
     }
   }
   function showSuggestion(result) {
@@ -260,20 +268,26 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     if(labor) changes.unshift('Assembly operators '+(labor>0?'+':'')+labor);
     const gap=result.input.target-result.nominal.good;
     const panel=byId('layout-suggestion');
-    panel.textContent=(gap>0?'Best tested layout: '+gap+' units short. ':'Suggested layout meets the target in this run. ')+result.nominal.good+' good units per shift. '+(changes.length?changes.join(', ')+'.':'Same staffing and workstations.')+' '+result.designs.length+' layouts tested.';
+    const goal=gap>0?`Still ${gap} short.`:'Meets the target.';
+    const comparison=`Proposed forecast: ${result.nominal.good} good assemblies per shift (current setup: ${study.nominal.good}). ${goal}`;
+    panel.textContent=changes.length
+      ?`${comparison} ${changes.join(' · ')}.`
+      :`The current setup had the highest output of the ${result.designs.length} tested. ${goal}`;
+    panel.tabIndex=-1;
     byId('line-proposal').hidden=false;
     const button=byId('preview-layout');
-    button.textContent='Show proposed layout';
+    button.hidden=!changes.length;
+    byId('apply-layout').hidden=!changes.length;
+    button.textContent='Preview on floor';
     button.setAttribute('aria-pressed','false');
     byId('station').scrollIntoView({block:'start',behavior:'instant'});
-    button.focus({preventScroll:true});
   }
   byId('preview-layout').onclick=()=>{
     if(!suggestion||stale||busy) return;
     pause();
     closeFrame();
     preview=!preview;
-    byId('preview-layout').textContent=preview?'Show applied layout':'Show proposed layout';
+    byId('preview-layout').textContent=preview?'Show current setup':'Preview on floor';
     byId('preview-layout').setAttribute('aria-pressed',String(preview));
     display();
   };
@@ -291,7 +305,8 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
     display();
     play.focus({preventScroll:true});
   };
-  form.addEventListener('submit',event=>{event.preventDefault();calculate(event.submitter?.value==='search');});
+  searchButton.onclick=()=>calculate(true);
+  form.addEventListener('submit',event=>{event.preventDefault();calculate();});
   form.addEventListener('input',()=>{
     syncStationInputs();
     markStale();
@@ -307,7 +322,7 @@ export function initLineStudy({onLayout,onState,onFocus,onStationFocus=()=>{},on
   updateTakt();
   byId('line-loss-example').onclick=()=>{
     for(const [key,value] of Object.entries({mtbf:7200,repairSeconds:180,reworkSeconds:60,repairSuccess:80,maxReworks:2,stopAt:12600,stopSeconds:900,'s3-defect':5,variationPercent:10})) form.elements.namedItem(key).value=value;
-    markStale('Example assumptions loaded. Run the comparison to see the results.');
+    markStale('Example assumptions loaded. Run the current setup to see the result.');
   };
   byId('line-export').onclick=()=>{
     if(!study||stale||busy) return;

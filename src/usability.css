@@ -517,3 +517,11 @@ body[data-workspace=cell] #line-transfer-note, body[data-workspace=cell] #line-p
 #frame-controls button { min-height:36px; }
 
 #engineering-basis .engineering-status summary { color:#35564c; }
+
+#simulation-workspace .line-run-action { gap:10px 14px; }
+#line-run-purpose, #layout-purpose { color:#454744; font-size:13px; }
+.line-run-result .result-state:empty, #line-calculating:empty { display:none; }
+.line-run-result .result-state { margin:0; }
+.layout-next-step { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; margin-top:8px; }
+#simulation-workspace #suggest-layout { min-height:40px; border-color:#769086; background:#e6eee7; color:#234d40; }
+#line-calculating { margin:8px 0 0; }
