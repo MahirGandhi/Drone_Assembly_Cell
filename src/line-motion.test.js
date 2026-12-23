@@ -23,7 +23,7 @@ test('a rounded aisle transfer has continuous poses, exact dock positions and a 
   assert.equal(transportProgress(90,80,90).gate,0);
 });
 
-test('Station 1 uses one continuous workpiece-anchored tool stroke',()=>{
+test('the generic bench tool interpolates to its contact point and back',()=>{
   const home=new Vector3(-13.59,.89,.30),contact=new Vector3(-13.955,1.114,.055);
   const point=new Vector3();
   let previous=home;

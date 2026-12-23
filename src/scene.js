@@ -1,5 +1,7 @@
 import {aislePosition,parallelBayPitch,routeForHandoff,sampleBenchWork,shuttleYaw,transportProgress} from './line-motion.js';
 import * as T from 'three';
+import {isPrepHandoff,makePrepRoute,prepCarrier,prepDock,prepDockSolids,prepSteps,
+  prepSupportOffset,prepWingSolids,samplePrepRoute,samplePrepWork} from './prep-motion.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import geometry from '../data/reference-geometry.json';
 import {Cell,gripFraction,jointOrder,parts} from './cell.js';
@@ -98,6 +100,7 @@ export function createView(host,onAssetStatus=()=>{}) {
   const lineJobs=new T.Group();
   const jobMeshes=new Map();
   const shuttleShell=mat(0x477474);
+  const prepGlove=mat(0xc7a778);
   const jobModels=[];
   const aisle=mat(0xc6c1b7);
   const carrier=mat(0x526e77);
@@ -217,17 +220,32 @@ export function createView(host,onAssetStatus=()=>{}) {
     objects[key]=plate(.032,.002);
     station.add(objects[key]);
   }
-  // Concept envelopes for the prepared lower assembly. Current kit fit remains an open CAD gate.
-  for (const sign of [-1,1]) {
-    line(objects.base,V(sign*.048,-.025,-.125),V(sign*.048,-.025,.125),.005,steel);
-    for (const z of [-.077,.077]) {
-      line(objects.base,V(sign*.061,-.012,z),V(sign*.129,-.215,z),.006,carbon);
-      box(objects.base,sign*.061,-.012,z,.024,.014,.022,dark);
-      box(objects.base,sign*.129,-.215,z,.022,.014,.022,dark);
-    }
-    line(objects.base,V(sign*.129,-.215,-.15),V(sign*.129,-.215,.15),.005,carbon);
+  // Keep the prepared geometry used by the detailed frame cell. Each group also
+  // supplies the actual installed geometry for the lower-frame prep replay.
+  function baseComponent(name) {
+    const component=new T.Group();
+    component.name=name;
+    objects.base.add(component);
+    return component;
   }
-  box(objects.base,0,.006,0,.047,.007,.053,blue);
+  for(const [sign,side] of [[-1,'left'],[1,'right']]) {
+    const rail=baseComponent(side+'-rail');
+    line(rail,V(sign*.048,-.025,-.125),V(sign*.048,-.025,.125),.005,steel);
+    const gear=baseComponent(side+'-gear');
+    for (const z of [-.077,.077]) {
+      line(gear,V(sign*.061,-.012,z),V(sign*.129,-.215,z),.006,carbon);
+      box(gear,sign*.061,-.012,z,.024,.014,.022,dark);
+      box(gear,sign*.129,-.215,z,.022,.014,.022,dark);
+    }
+    line(gear,V(sign*.129,-.215,-.15),V(sign*.129,-.215,.15),.005,carbon);
+  }
+  const powerBoard=baseComponent('power-board');
+  box(powerBoard,0,.006,0,.047,.007,.053,blue);
+  box(powerBoard,-.011,.011,0,.014,.003,.019,black);
+  for(const x of [-.015,.015]) {
+    const head=cyl(powerBoard,x,.013,.014,.004,.007,steel,10);
+    if(x<0) head.name='prep-board-fastener';
+  }
   box(objects.base,0,-.029,.038,.10,.004,.15,carbon);
   for(let i=0;i<4;i++){
     const obj=new T.Group();station.add(obj);
@@ -501,7 +519,8 @@ export function createView(host,onAssetStatus=()=>{}) {
 
   const shiftIndicators=[];
   function fitLine() {
-    const width=lineFocusedStage===null?lineExtent.width:9.5;
+    const prepCloseup=lineFocusedStage===0&&lineInput.stages[0].count===1;
+    const width=lineFocusedStage===null?lineExtent.width:prepCloseup?6.8:9.5;
     const height=lineFocusedStage===null?lineExtent.height:(lineInput.stages[lineFocusedStage].count-1)*parallelBayPitch+7;
     camera.zoom=Math.min((camera.right-camera.left)/width,(camera.top-camera.bottom)/height);
   }
@@ -514,7 +533,7 @@ export function createView(host,onAssetStatus=()=>{}) {
     const destinationZoom=camera.zoom;
     camera.zoom=zoom;
     const position=V(x+3.8,9,9);
-    const aim=V(x,.3,0);
+    const aim=V(index===0?x-.54:x,.3,0);
     if(reduceMotion.matches) {
       camera.position.copy(position);controls.target.copy(aim);camera.zoom=destinationZoom;
       camera.updateProjectionMatrix();controls.update();
@@ -539,8 +558,10 @@ export function createView(host,onAssetStatus=()=>{}) {
     return {
       body:copy,
       upperBody:[torso,head,helmet].map(mesh=>children.get(mesh)),
-      limbs:workerLimbs.map(({sign,atShoulder,sleeve,forearm,glove})=>
-        ({sign,atShoulder,sleeve:children.get(sleeve),forearm:children.get(forearm),glove:children.get(glove)})),
+      limbs:workerLimbs.map(({sign,atShoulder,sleeve,forearm,glove,hip,thigh,shin,foot})=>({
+        sign,atShoulder,hip,sleeve:children.get(sleeve),forearm:children.get(forearm),
+        glove:children.get(glove),thigh:children.get(thigh),shin:children.get(shin),foot:children.get(foot),
+      })),
     };
   }
 
@@ -550,7 +571,7 @@ export function createView(host,onAssetStatus=()=>{}) {
     headMesh.position.z=helmetMesh.position.z=distance;
   }
 
-  function setHand({atShoulder,sleeve,forearm,glove}, hand, lean=0) {
+  function setHand({atShoulder,sleeve,forearm,glove}, hand, lean=0,orientation) {
     const shoulder=atShoulder.clone().add(V(0,-.16*lean,lean));
     const ray=hand.clone().sub(shoulder);
     if(ray.lengthSq()>operatorReach**2) hand.copy(shoulder).add(ray.setLength(operatorReach));
@@ -562,12 +583,104 @@ export function createView(host,onAssetStatus=()=>{}) {
     setLine(sleeve,shoulder,elbow);
     setLine(forearm,elbow,hand);
     glove.position.copy(hand);
+    if(orientation) glove.quaternion.copy(orientation);
   }
 
   function propeller(root,angle) {
     const mesh=box(root,0,0,0,.13,.008,.022,steel);
     mesh.rotation.y=-angle+.3;
     return mesh;
+  }
+
+  function setupPrep(attendant,x,z) {
+    const body=attendant.body;
+    body.position.set(x-.025,0,z+.72);
+    for(const limb of attendant.limbs) {
+      const x=limb.sign*.069;
+      setLine(limb.thigh,limb.hip,V(x,.54,0));
+      setLine(limb.shin,V(x,.54,0),V(x,.08,0));
+      limb.foot.position.set(x,.04,.038);
+      limb.foot.rotation.set(0,0,0);
+      body.remove(limb.glove);
+      const glove=new T.Group();
+      const leather=prepGlove;
+      // Palm and fingers wrap a handle on the near side of the grasp axis.
+      box(glove,0,0,.019,.055,.065,.024,leather);
+      box(glove,-.029,0,0,.019,.058,.036,leather);
+      box(glove,.025,-.015,-.006,.023,.042,.031,leather);
+      body.add(glove);
+      limb.glove=glove;
+    }
+    const items=prepSteps.slice(0,-1).map((name,index)=>{
+      const mesh=objects.base.getObjectByName(name).clone();
+      mesh.traverse(object=>{if(object.isMesh) object.visible=true;});
+      const sign=index%2?1:-1;
+      const seat=V(0,0,0);
+      const handle=index<2?V(sign*.048,-.022,.037):
+        index<4?V(sign*.061,-.015,.077):V(0,.020,.010);
+      // Store components on a shallow lined tray within the operator's reach.
+      const rest=index<2?V(x+sign*.56,.9375,z+.435):
+        index<4?V(x+sign*.285,1.13,z+.44):V(x+.60,.905,z+.575);
+      lineLayout.add(mesh);
+      return {mesh,rest,seat,handle,sign:index===4?1:sign};
+    });
+    const driver=new T.Group();
+    const grip=V(0,.061,0);
+    cyl(driver,0,.059,0,.022,.09,orange,16);
+    cyl(driver,0,.019,0,.014,.024,dark,12);
+    const spindle=new T.Group();
+    const bit=cyl(spindle,0,-.012,0,.005,.046,steel,8);
+    const tip=bit.position.clone().add(V(0,-bit.geometry.parameters.height/2,0));
+    box(spindle,.005,-.014,0,.005,.018,.005,black);
+    driver.add(spindle);
+    lineLayout.add(driver);
+    const tool={mesh:driver,grip,tip,spindle,rest:V(x-.37,.9425,z+.585)};
+    const head=items.at(-1).mesh.getObjectByName('prep-board-fastener');
+    const fastener=head.position.clone().add(V(0,head.geometry.parameters.height/2,0));
+    return {items,tool,fastener};
+  }
+
+  function posePrep(marker,progress) {
+    const {items,tool}=marker.prep;
+    const {body,limbs,upperBody}=marker.attendant;
+    const assembly=marker.workpiece;
+    const operation=items.map(({rest,seat})=>({rest,seat:seat.clone().add(assembly)}));
+    // The drive target is the top of the near power-board fastener head.
+    const fastener=marker.prep.fastener.clone().add(assembly);
+    const pose=samplePrepWork(progress,operation,{rest:tool.rest,seat:fastener.sub(tool.tip)});
+    items.forEach(({mesh},index)=>mesh.position.copy(pose.positions[index]));
+    tool.mesh.position.copy(pose.tool);
+    tool.spindle.rotation.y=pose.spindle??0;
+    const piece=items[pose.active];
+    const grasp=piece?pose.positions[pose.active].clone().add(piece.handle):pose.tool.clone().add(tool.grip);
+    const sign=piece?-piece.sign:1;
+    const gripOrientation=new T.Quaternion().setFromAxisAngle(V(0,1,0),piece?.sign===-1?-.28:.28);
+    const lean=.23*pose.grip;
+    leanBody(upperBody,lean);
+    for(const limb of limbs) {
+      const hand=V(limb.sign*.18,1.04,.12);
+      const orientation=new T.Quaternion().setFromAxisAngle(V(1,0,0),-.45);
+      if(limb.sign===sign) {
+        hand.lerp(body.worldToLocal(grasp.clone()),pose.grip);
+        orientation.slerp(gripOrientation,pose.grip);
+      }
+      setHand(limb,hand,lean,orientation);
+    }
+  }
+
+  function resetPrep(marker,prepared=false) {
+    const {items,tool}=marker.prep;
+    for(const {mesh,rest} of items) {
+      mesh.position.copy(rest);
+      mesh.visible=!prepared;
+    }
+    tool.mesh.position.copy(tool.rest);
+    tool.spindle.rotation.y=0;
+    const {body,limbs,upperBody}=marker.attendant;
+    leanBody(upperBody,0);
+    const neutral=new T.Quaternion().setFromAxisAngle(V(1,0,0),-.45);
+    for(const limb of limbs) setHand(limb,V(limb.sign*.18,1.04,.12),0,neutral);
+    body.visible=true;
   }
 
   function benchTool(stage,x,y,z) {
@@ -634,6 +747,51 @@ export function createView(host,onAssetStatus=()=>{}) {
     for(const sign of [-1,1]) box(lineLayout,x+sign*.136,y+dockRise/2,z,.062,dockRise,.40,carrierEdge,false);
   }
 
+  function makePrepShuttle() {
+    const group=new T.Group();
+    const {width,length,wheelRadius,wheelTrack,liftWidth}=prepCarrier;
+    box(group,0,.137,0,width,.104,length,shuttleShell);
+    box(group,0,.177,-.19,width+.018,.027,.042,carrierEdge);
+    box(group,0,.177,.19,width+.018,.027,.042,carrierEdge);
+    for(const z of [-.214,.214]) box(group,0,.192,z,.13,.018,.014,orange);
+    const wheels=[];
+    for(const side of [-1,1]) for(const z of [-.143,.143]) {
+      const axle=new T.Group();
+      axle.position.set(side*wheelTrack/2,wheelRadius,z);
+      const tire=cyl(axle,0,0,0,wheelRadius,.045,rubber,16);
+      tire.rotation.z=Math.PI/2;
+      box(axle,side*.023,0,.038,.004,.013,.017,steel);
+      wheels.push({side,axle});
+      group.add(axle);
+    }
+    const column=box(group,0,0,0,liftWidth,1,liftWidth,steel);
+    const saddle=cyl(group,0,0,0,.115,.027,carrierEdge,18);
+    box(group,0,.30,0,.208,.25,.208,shuttleShell);
+    group.userData={wheels,column,saddle};
+    return group;
+  }
+
+  function showPrepShuttle(job,{y,yaw,left=0,right=0}) {
+    const cart=job.userData.prepShuttle??=makePrepShuttle();
+    if(!cart.parent) job.add(cart);
+    cart.visible=true;
+    cart.position.y=-job.position.y;
+    cart.rotation.y=yaw;
+    const {saddle,column,wheels}=cart.userData;
+    const lift=y-.014;
+    saddle.position.y=lift;
+    column.position.y=(lift+.19)/2;
+    column.scale.y=lift-.19;
+    for(const {side,axle} of wheels) axle.rotation.x=(side===-1?left:right)/prepCarrier.wheelRadius;
+  }
+
+  function addPrepDock(input,location) {
+    const dock=prepDock(input,location,parallelBayPitch);
+    for(const {center,size} of prepDockSolids(dock)) {
+      box(lineLayout,center.x,center.y,center.z,size.x,size.y,size.z,size.y>.1?dark:steel);
+    }
+  }
+
   function makeShuttle() {
     const group=new T.Group();
     box(group,0,.17,-.82,.57,.15,.48,shuttleShell);
@@ -656,7 +814,7 @@ export function createView(host,onAssetStatus=()=>{}) {
   }
 
   function partAnchor(location,model) {
-    if(location.kind==='source') return V(-17,.615+dockRise,0);
+    if(location.kind==='source') return prepDock(lineInput,location,parallelBayPitch).point;
     if(location.kind==='shipping') return V(19.8,.57,transferAisle);
     if(location.kind==='rack') return rackSlot(location.stage,location.slot);
     if(location.kind==='output') return V(17.04+.72*(location.slot%2),.615+dockRise,-1.44+.72*Math.floor(location.slot/2));
@@ -686,20 +844,22 @@ export function createView(host,onAssetStatus=()=>{}) {
     lineLayout.clear();lineMarkers.length=0;
     for(const job of jobMeshes.values()) disposeShuttle(job);
     lineJobs.clear();jobMeshes.clear();
-    box(lineLayout,0,.012,aisleZ,42,.018,.90,aisle,false);
-    for(let x=-18;x<18;x+=1.2) box(lineLayout,x,.026,aisleZ,.54,.004,.025,carrierEdge,false);
-    for(const [x,z,w,d] of [[-17,0,1.4,1.25],[17.4,-1.44+.36*(Math.min(10,input.outputCapacity)/2-1),2.1,Math.min(10,input.outputCapacity)*.36+.6]]) {
+    box(lineLayout,0,.001,aisleZ,42,.002,.90,aisle,false);
+    for(let x=-18;x<18;x+=1.2) box(lineLayout,x,.003,aisleZ,.54,.002,.025,carrierEdge,false);
+    for(const [x,z,w,d] of [[17.4,-1.44+.36*(Math.min(10,input.outputCapacity)/2-1),2.1,Math.min(10,input.outputCapacity)*.36+.6]]) {
       box(lineLayout,x,.56,z,w,.11,d,steel);
       for(const dx of [-1,1]) for(const dz of [-1,1]) box(lineLayout,x+dx*(w/2-.12),.26,z+dz*(d/2-.12),.06,.52,.06,dark);
     }
-    forkDock(-17,.615,0);
+    addPrepDock(input,{kind:'source'});
     for(let slot=0;slot<Math.min(10,input.outputCapacity);slot++) forkDock(17.04+.72*(slot%2),.615,-1.44+.72*Math.floor(slot/2));
     lineInput.stages.forEach((stage,index)=>{
       const x=(index-2)*7, markers=[];
       const waitingX=x-(stage.id==='frame'?3.9:2.2);
       const queuePitch=.66;
       const queueLength=Math.max(1.2,(input.buffer+(input.timedTransfers?stage.count:0))*queuePitch+.16);
-      if(input.buffer>0||input.timedTransfers) {
+      if((input.buffer>0||input.timedTransfers)&&index<2) {
+        for(let slot=0;slot<input.buffer+stage.count;slot++) addPrepDock(input,{kind:'rack',stage:index,slot});
+      } else if(input.buffer>0||input.timedTransfers) {
         box(lineLayout,waitingX,.67,0,1.04,.08,queueLength,carrierEdge);
         for(let i=0;i<input.buffer+stage.count;i++) forkDock(waitingX,.71,-queueLength/2+.31+i*queuePitch);
         for(const side of [-1,1]) {
@@ -707,21 +867,29 @@ export function createView(host,onAssetStatus=()=>{}) {
           for(const z of [-queueLength/2+.12,queueLength/2-.12]) box(lineLayout,waitingX+side*.42,.33,z,.06,.66,.06,dark);
         }
       }
-      box(lineLayout,x,.012,aisleZ/2,.52,.013,aisleZ,aisle,false);
+      box(lineLayout,x,.001,aisleZ/2,.52,.002,aisleZ,aisle,false);
       for(let unit=0;unit<stage.count;unit++) {
         const z=(unit-(stage.count-1)/2)*parallelBayPitch;
         if(unit >= (previousCounts[index] ?? Infinity)) box(lineLayout,x,.032,z,stage.id==='frame'?6.6:3.45,.014,5.6,changedBay,false);
-        let attendant, tester, frameBay, tool;
+        let attendant, tester, frameBay, tool, prep;
         if(stage.id==='frame' && snapshot) {
           frameBay=createFrameBay(input.auto,x,z);
           lineLayout.add(frameBay.group);
         } else {
-          box(lineLayout,x,.025,z,3.2,.05,3.7,aisle,false);
-          box(lineLayout,x,.85,z,1.8,.08,1.15,table);
-          for(const dx of [-.75,.75]) for(const dz of [-.43,.43]) box(lineLayout,x+dx,.42,z+dz,.07,.84,.07,steel);
+          box(lineLayout,x,.001,z,3.2,.002,3.7,aisle,false);
+          if(stage.id==='prepare') {
+            // Open through the center for the lift vehicle. Wing tables hold the
+            // kitted parts and tools outside its swept area.
+            for(const {center,size} of prepWingSolids(x,z)) {
+              box(lineLayout,center.x,center.y,center.z,size.x,size.y,size.z,size.y>.1?steel:table);
+            }
+          } else {
+            box(lineLayout,x,.85,z,1.8,.08,1.15,table);
+            for(const dx of [-.75,.75]) for(const dz of [-.43,.43]) box(lineLayout,x+dx,.42,z+dz,.07,.84,.07,steel);
+          }
           attendant=cloneOperator();
           attendant.body.position.set(x+.094,0,z+.672);
-          attendant.body.rotation.y=Math.PI;
+          attendant.body.rotation.set(0,Math.PI,0);
           attendant.body.visible=false;
           lineLayout.add(attendant.body);
           if(stage.id==='test') {
@@ -730,7 +898,6 @@ export function createView(host,onAssetStatus=()=>{}) {
             box(lineLayout,x-.54,1.26,z-.334,.44,.26,.012,carrier);
             tester=box(lineLayout,x-.73,1.23,z-.323,.025,.024,.004,green);
           }
-          if(stage.id==='prepare') for(const dx of [-.6,.6]) box(lineLayout,x+dx,.96,z-.30,.35,.13,.34,blue);
           if(stage.id==='avionics') {
             box(lineLayout,x,.904,z,.95,.025,.69,carrier);
             box(lineLayout,x+.66,.97,z-.31,.29,.15,.27,blue);
@@ -746,11 +913,14 @@ export function createView(host,onAssetStatus=()=>{}) {
         const frameFixture=stage.id==='frame';
         const deckHeight=stage.id==='finish'?.934:stage.id==='avionics'?.917:.89;
         const support=deckHeight+(frameBay?0:dockRise);
-        if(attendant) {
+        if(stage.id==='prepare') {
+          addPrepDock(input,{kind:'bench',stage:0,slot:unit});
+          prep=setupPrep(attendant,x,z);
+        } else if(attendant) {
           forkDock(x,deckHeight,z);
           tool=benchTool(stage.id,x,deckHeight,z);
         }
-        markers.push({indicator,attendant,tester,frameBay,tool,stage:stage.id,x:frameFixture?x+fx:x,y:frameFixture?fy:support,z:frameFixture?z+fz:z,frameFixture});
+        markers.push({indicator,attendant,tester,frameBay,tool,prep,stage:stage.id,x:frameFixture?x+fx:x,y:frameFixture?fy:support,z:frameFixture?z+fz:z,frameFixture});
       }
       lineMarkers.push({markers,waitingX,queuePitch,queueLength});
     });
@@ -759,7 +929,7 @@ export function createView(host,onAssetStatus=()=>{}) {
   }
 
   function disposeShuttle(job) {
-    job.userData.shuttle.traverse(object=>object.geometry?.dispose());
+    for(const cart of [job.userData.shuttle,job.userData.prepShuttle]) cart?.traverse(object=>object.geometry?.dispose());
   }
 
   function setLineState(snapshot) {
@@ -782,12 +952,18 @@ export function createView(host,onAssetStatus=()=>{}) {
       }
       job.userData.models.forEach((mesh,index)=>mesh.visible=index===model);
       job.userData.shuttle.visible=false;
+      if(job.userData.prepShuttle) job.userData.prepShuttle.visible=false;
       job.position.set(anchor.x,anchor.y+jobModels[model].userData.supportOffset,anchor.z);
       return job;
     }
     snapshot.stations.forEach((stage,index)=>{
       const layout=lineMarkers[index];
-      stage.queue.forEach((id,i)=>placeJob(id,index,rackSlot(index,stage.queueSlots[i])));
+      stage.queue.forEach((id,i)=>{
+        const slot=stage.queueSlots[i];
+        const anchor=rackSlot(index,slot);
+        const job=placeJob(id,index,anchor);
+        if(index===0) showPrepShuttle(job,{y:anchor.y,yaw:-Math.PI/2});
+      });
       stage.units.forEach((unit,i)=>{
         const marker=layout.markers[i];
         const fault=['repair','repair-wait','blocked','scrap-handling'].includes(unit.state);
@@ -800,10 +976,14 @@ export function createView(host,onAssetStatus=()=>{}) {
         }
         if(marker.attendant) {
           const busy=unit.job!==null&&unit.resource==='operator'&&unit.state==='working';
-          const holds=unit.heldProgress!==null&&unit.heldProgress!==undefined;
+          const holds=unit.heldProgress!=null&&(!marker.prep||unit.heldProgress<1-1e-8);
           marker.attendant.body.visible=busy||holds;
           marker.task=busy?unit:holds?{progress:unit.heldProgress,duration:1,remaining:0}:null;
-          const objects=marker.tool.pieces??[marker.tool];
+          if(marker.prep) {
+            if(!marker.task) resetPrep(marker);
+            else for(const {mesh} of marker.prep.items) mesh.visible=true;
+          }
+          const objects=marker.tool?(marker.tool.pieces??[marker.tool]):[];
           for(const {mesh,rest} of objects) {
             if(!marker.task) mesh.position.copy(rest);
             mesh.visible=Boolean(marker.task)||!['avionics','finish'].includes(marker.stage)||unit.job===null;
@@ -811,8 +991,15 @@ export function createView(host,onAssetStatus=()=>{}) {
         }
         if(marker.tester) marker.tester.visible=unit.state==='working'&&unit.resource==='machine';
         if(unit.job!==null&&!marker.frameBay&&!['transfer','loading'].includes(unit.state)) {
-          const model=['blocked','rework','scrap-handling'].includes(unit.state)?index+1:index;
-          marker.workpiece=placeJob(unit.job,model,V(marker.x,marker.y,marker.z)).position;
+          const prepComplete=marker.prep&&(unit.heldProgress>=1-1e-8||
+            (unit.state==='working'&&unit.resource==='machine'&&lineInput.stages[0].touch>0));
+          const model=prepComplete||['blocked','rework','scrap-handling'].includes(unit.state)?index+1:index;
+          const job=placeJob(unit.job,model,V(marker.x,marker.y,marker.z));
+          marker.workpiece=job.position;
+          if(marker.prep) {
+            showPrepShuttle(job,{y:marker.y,yaw:Math.PI/2});
+            if(!marker.task&&model>0) resetPrep(marker,true);
+          }
         }
       });
       const working=stage.units.some(unit=>unit.state==='working');
@@ -831,11 +1018,13 @@ export function createView(host,onAssetStatus=()=>{}) {
       const start=partAnchor(from,model),end=partAnchor(to,model);
       const existing=jobMeshes.get(transfer.job)?.userData.route;
       const route=existing?.start===transfer.start?existing: {
-        start:transfer.start,path:routeForHandoff(lineInput,from,to,start,end),
+        start:transfer.start,
+        prep:isPrepHandoff(from,to)?makePrepRoute(lineInput,from,to,transferAisle,parallelBayPitch):null,
+        path:routeForHandoff(lineInput,from,to,start,end),
       };
       const job=placeJob(transfer.job,model,start);
       job.userData.route=route;
-      transit.push({...transfer,job,model,path:route.path});
+      transit.push({...transfer,job,model,path:route.path,prep:route.prep});
       const frame=[from,to].find(location=>location.stage===1&&['bench','dispatch'].includes(location.kind));
       if(frame) lineMarkers[1].markers[frame.slot].transfer=transfer;
     }
@@ -853,7 +1042,8 @@ export function createView(host,onAssetStatus=()=>{}) {
       if(marker.task) {
         const {progress,remaining,duration}=marker.task;
         const f=clamp(progress+Math.min(elapsed,remaining)/duration,0,1);
-        poseBench(marker,f);
+        if(marker.prep) posePrep(marker,f);
+        else poseBench(marker,f);
       }
       if(marker.frameBay) {
         const phase=marker.phase;
@@ -864,6 +1054,12 @@ export function createView(host,onAssetStatus=()=>{}) {
     }
     for(const move of transit) {
       const {job,model,path,start,end}=move;
+      if(move.prep) {
+        const pose=samplePrepRoute(move.prep,(simulatedTime-start)/(end-start));
+        job.position.set(pose.x,pose.y+jobModels[model].userData.supportOffset,pose.z);
+        showPrepShuttle(job,pose);
+        continue;
+      }
       const sample=transportProgress(simulatedTime,start,end);
       const position=path.getPoint(sample.position,job.position);
       const platform=position.y;
@@ -1207,6 +1403,9 @@ export function createView(host,onAssetStatus=()=>{}) {
         mesh.position.copy(placement[key]).sub(V(fx,fy,fz));
         if(key.startsWith('arm')) mesh.rotation.y=-angles[Number(key.at(-1))];
         model.add(mesh);
+        if(key==='base'&&stage===0) {
+          for(const name of prepSteps.slice(0,-1)) mesh.remove(mesh.getObjectByName(name));
+        }
       }
       if(stage>=3) box(model,0,.094,0,.052,.026,.042,blue);
       if(stage===5) {
@@ -1214,6 +1413,11 @@ export function createView(host,onAssetStatus=()=>{}) {
           const prop=box(model,Math.cos(angle)*.25,.091,Math.sin(angle)*.25,.13,.008,.022,steel);
           prop.rotation.y=-angle+.3;
         }
+      }
+      if(stage<=1) {
+        const {palletWidth,palletDepth,palletThickness}=prepCarrier;
+        box(model,0,-prepSupportOffset+palletThickness/2,0,palletWidth,palletThickness,palletDepth,blue);
+        box(model,0,-prepSupportOffset+.145,0,.038,.22,.046,carrierEdge);
       }
       model.userData.supportOffset=-new T.Box3().setFromObject(model).min.y;
       jobModels.push(model);

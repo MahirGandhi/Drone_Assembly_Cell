@@ -1,5 +1,6 @@
 import {CurvePath, LineCurve3, QuadraticBezierCurve3, Vector3} from 'three';
 import {carryBetween,ramp} from './cell-motion.js';
+import {isPrepHandoff,makePrepRoute} from './prep-motion.js';
 
 export const parallelBayPitch=7;
 const designCarrierSpeed=1.5;
@@ -103,6 +104,7 @@ export function routeForHandoff(input,from,to,start=dockLocation(input,from),end
 }
 
 export function handoffDuration(input,from,to) {
+  if(isPrepHandoff(from,to)) return makePrepRoute(input,from,to,aislePosition(input),parallelBayPitch).seconds;
   const distance=routeForHandoff(input,from,to).getLength();
   // Peak normalized speed of the quintic travel is 1.875 times average.
   return Math.ceil(3+1.875*distance/designCarrierSpeed);
