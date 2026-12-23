@@ -20,12 +20,10 @@ export function initProductTour({onStation}) {
   const callouts = document.getElementById('product-callouts');
   const toggle = document.getElementById('product-toggle');
   const playback = document.getElementById('product-playback');
-  const explore = document.getElementById('product-components');
   const detail = document.getElementById('product-part-detail');
   const stationButton = document.getElementById('product-part-station');
   let autoplay = false;
   let expanded = false;
-  let exploring = false;
   let selected;
   let view;
 
@@ -43,6 +41,7 @@ export function initProductTour({onStation}) {
 
   const svgNS = 'http://www.w3.org/2000/svg';
   const leaders = document.createElementNS(svgNS, 'svg');
+  leaders.setAttribute('aria-hidden', 'true');
   leaders.setAttribute('viewBox', '0 0 100 100');
   leaders.setAttribute('preserveAspectRatio', 'none');
   callouts.append(leaders);
@@ -58,7 +57,6 @@ export function initProductTour({onStation}) {
     row.append(button);
     list.append(row);
     const marker = button.cloneNode(true);
-    marker.tabIndex=-1;
     marker.dataset.side=part.side;
     marker.addEventListener('click',()=>selectPart(part));
     const leader = document.createElementNS(svgNS, 'polyline');
@@ -67,21 +65,14 @@ export function initProductTour({onStation}) {
     return {marker, leader};
   });
 
-  function showParts() {
-    list.hidden=!exploring||!expanded;
-    detail.hidden=list.hidden||!selected;
-    section.dataset.exploring=String(exploring);
-    explore.setAttribute('aria-expanded',String(!list.hidden));
-    explore.textContent=list.hidden?'Explore parts':'Hide parts';
-  }
-
   function showPose(value) {
     expanded = value;
     callouts.removeAttribute('data-ready');
     section.dataset.expanded = String(value);
     toggle.setAttribute('aria-pressed', String(value));
     toggle.textContent = value ? 'Assemble' : 'Explode view';
-    showParts();
+    list.hidden = !value || Boolean(view);
+    detail.hidden = !value || !selected;
   }
 
   function updatePoster() {
@@ -124,6 +115,7 @@ export function initProductTour({onStation}) {
           });
         }
         callouts.setAttribute('data-ready','');
+        list.hidden = false;
       },
     });
     host.dataset.live = "true";
@@ -147,10 +139,5 @@ export function initProductTour({onStation}) {
     showPose(true);
     updatePoster();
   }
-  explore.addEventListener('click',()=>{
-    exploring=list.hidden;
-    if(exploring&&!expanded) toggleAssembly();
-    showParts();
-  });
   toggle.addEventListener('click', toggleAssembly);
 }

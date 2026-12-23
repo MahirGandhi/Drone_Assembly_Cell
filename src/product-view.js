@@ -37,6 +37,7 @@ function rod(parent, from, to, radius, finish) {
   const center = from.clone().lerp(to,.5);
   const object = cylinder(parent,radius,delta.length(),finish,...center);
   object.quaternion.setFromUnitVectors(vector(0,1,0),delta.normalize());
+  return object;
 }
 
 function profile(parent, points, thickness, finish, holes = []) {
@@ -134,10 +135,12 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
   });
   part('base',vector(0,0,0),vector(0,-.11,0),group => profile(group,lower,.004,carbon,holes));
   part('screws',vector(0,.038,0),vector(0,.245,0),group => {
+    const heads = [];
     for (const [x,z] of axes) {
-      cylinder(group,.0038,.0055,machined,x,.003,z,12);
+      heads.push(cylinder(group,.0038,.0055,machined,x,.003,z,12));
       cylinder(group,.0018,.041,machined,x,-.019,z,10);
     }
+    group.userData.calloutAnchors = heads;
   });
   part('nuts',vector(0,-.003,0),vector(0,-.173,0),group => {
     for (const [x,z] of axes) {
@@ -156,7 +159,7 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
       box(group,.05,.005,.029,polymer,.003,.009);
     },rotation);
     part('tubes',root,span(.108),group => {
-      rod(group,vector(.009,0,0),vector(.167,0,0),.009,carbon);
+      group.userData.calloutAnchors = [rod(group,vector(.009,0,0),vector(.167,0,0),.009,carbon)];
       rod(group,vector(.037,0,0),vector(.045,0,0),.0095,accent);
     },rotation);
     part('mounts',motor,span(.108).add(vector(0,-.053,0)),group => {
@@ -201,7 +204,7 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
         rod(group,vector(0,0,z),vector(end,-.122,z),.0065,carbon);
         box(group,.023,.013,.021,polymer,end,-.122,z);
       }
-      rod(group,vector(end,-.122,-.15),vector(end,-.122,.15),.0058,carbon);
+      group.userData.calloutAnchors = [rod(group,vector(end,-.122,-.15),vector(end,-.122,.15),.0058,carbon)];
       for (const z of [-.151,.151]) {
         cylinder(group,.007,.013,tire,end,-.122,z).rotation.x = Math.PI/2;
       }
@@ -413,8 +416,10 @@ export function createProductView(host, onSelect, {onExpand, onRotationChange, o
       // Measure labels only once the final pose has been drawn.
       if (onPaint && targetAmount === 1 && progress === targetAmount) {
         onPaint(calloutParts.map(({id,side}) => {
-          const anchors = objects.filter(part => part.id === id).map(({group}) => {
-            group.getWorldPosition(labelPosition).project(camera);
+          const anchorObjects = objects.filter(part => part.id === id)
+            .flatMap(({group}) => group.userData.calloutAnchors ?? [group]);
+          const anchors = anchorObjects.map(anchor => {
+            anchor.getWorldPosition(labelPosition).project(camera);
             return {x:(labelPosition.x + 1) * 50,y:(1 - labelPosition.y) * 50};
           });
           anchors.sort((a,b) => side === 'left' ? a.x-b.x : b.x-a.x);
