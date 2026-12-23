@@ -53,7 +53,6 @@ export function initPages({onLeaveSimulator,onOpenDashboard}) {
   }
   document.getElementById('open-simulator').onclick = () => show('simulator');
   document.getElementById('open-basis').onclick = () => show('basis');
-  document.getElementById('basis-back').onclick = () => show('simulator');
   document.getElementById('how-dashboard').onclick = () => {
     show('simulator');
     onOpenDashboard();
@@ -102,8 +101,8 @@ function renderRecipe() {
 async function renderHowResults(input,nominal) {
   const comparison = await simulateLine({...input,auto:true,stages:input.stages.map((stage,index)=>index===1?{...stage,seconds:192.6,touch:36}:stage)});
   const result=(label,value)=>`<div><dt>${label}</dt><dd>${value}</dd></div>`;
-  document.getElementById('how-results-context').textContent=`${input.seconds/60} min · ${input.operators} operators · ${input.target} required`;
-  document.getElementById('how-results').innerHTML=`<dl>${result('Operator loading',nominal.good)}${result('Robot loading',comparison.good)}</dl>`;
+  document.getElementById('how-results-context').textContent=`Target: ${input.target} good assemblies in ${input.seconds/60} min with ${input.operators} operators. Both setups use robotic fastening.`;
+  document.getElementById('how-results').innerHTML=`<dl aria-label="Modeled good assemblies per shift">${result('Operator loading',nominal.good)}${result('Robot loading',comparison.good)}</dl>`;
   document.getElementById('how-metrics').textContent=
     `Takt = ${input.seconds.toLocaleString('en-US')} ÷ ${input.target} = ${(input.seconds/input.target).toFixed(0)} s. Operator-loading WIP = ${nominal.parts.length} admitted − ${nominal.good} accepted − ${nominal.scrap} scrapped = ${nominal.wip}.`;
 }
@@ -116,14 +115,6 @@ export function renderHowBaseline({input,nominal}) {
   const route = document.getElementById('how-route');
   const stages=['Lower-frame prep','Frame assembly','Avionics','Bench checks','Final assembly'];
   route.innerHTML=input.stages.map((stage,index)=>`<li><strong>${stages[index]}</strong><span>${stage.seconds} s</span></li>`).join('');
-  const cycle=makeCycle(false);
-  const sum=keys=>cycle.reduce((total,step)=>total+(keys.includes(step.key)?step.duration:0),0);
-  const fastening=sum(['pick','move','run','tighten']);
-  const ready=sum(['prepare','base','arm0','arm1','arm2','arm3','wire','top']);
-  const all=cycle.reduce((total,step)=>total+step.duration,0);
-  const steps=[['Load and route leads',ready],['Fasten 16 joints',fastening],['Access, tools, inspection and unload',all-ready-fastening]];
-  document.getElementById('how-frame-times').innerHTML=steps.map(([label,seconds])=>
-    `<li><span>${label}</span><strong>${Number(seconds.toFixed(1))} s</strong></li>`).join('');
   document.getElementById('how-shift-inputs').textContent = input.seconds/60+' min · '+input.operators+' shared operators · '+input.buffer+' waiting positions per station · kits offered every '+input.arrival+' s';
 
   const trace = document.getElementById('how-trace');

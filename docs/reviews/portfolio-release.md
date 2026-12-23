@@ -78,3 +78,9 @@
 - Run current setup updates the forecast and replay using the entered settings. Editing an input hides the layout search until the run is current.
 - Test alternative layouts appears beside the shortfall. The proposal identifies the equipment or staffing change and its forecast. Preview on floor is reversible. Apply layout commits the proposal to the current form and replay.
 - Browser QA on a 109-unit target confirmed a forecast of 94 after running, and 113 when previewing the extra frame workstation. Closing the preview restored 94. Applying the proposal made 113 the current forecast and cleared the shortfall action. All 34 tests and the production build passed.
+
+## Short How page
+
+- The first view keeps the five modeled station times, the 16-joint release rule, and the modeled 94-versus-105 loading comparison. One disclosure contains the operation timings, calculations, engineering evidence, and source credits.
+- [DÜRR’s virtual factory study](https://www.durr-consulting.com/en/market-insights/case-studies/virtual-factory-planning) uses a visual station sequence. [KONE’s assembly study](https://www.visualcomponents.com/case-studies/elevating-assembly-planning-for-elevator-button-panels-at-kone-with-3d-simulation/) and [FiRAC’s fastening study](https://www.visualcomponents.com/case-studies/firac-case-study-automation-of-a-manual-sub-assembly-process-in-a-car-manufacturing-plant/) explain a concrete configuration decision through comparable results. [Onur Bingol’s workcell portfolio](https://onurraufbingol.com/projects/omniverse/) places detailed implementation information under a disclosure.
+- Browser checks confirmed the entire summary and its controls fit within the first 500 pixels of the tested 936-pixel desktop viewport. Opening Model notes and sources revealed the fastening breakdown, guide credit, and CAD reference. All 34 tests and the production build passed.
