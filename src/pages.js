@@ -1,6 +1,8 @@
 import {makeCycle} from './cell.js';
 import {simulateLine} from './line-model.js';
+import {referenceSetups} from './line-reference.js';
 import {components} from './product.js';
+import './how-flow.css';
 
 const checks = {
   base: ['Locate the prepared lower plate in the frame fixture.', 'Correct orientation and full seating.', 'Check plate orientation and contact with the fixture locators.'],
@@ -35,7 +37,7 @@ export function initPages({onLeaveSimulator,onOpenDashboard,onOpenFault}) {
   const simulator = document.getElementById('simulator-page');
   const basis = document.getElementById('engineering-basis');
   renderComponentProcess();
-  function show(page) {
+  function show(page,{focusHeading=true}={}) {
     const technical = page === 'basis';
     if (technical) onLeaveSimulator();
     simulator.hidden = technical;
@@ -46,9 +48,11 @@ export function initPages({onLeaveSimulator,onOpenDashboard,onOpenFault}) {
       if (key === page) button.setAttribute('aria-current','page');
       else button.removeAttribute('aria-current');
     }
-    const heading = document.getElementById(technical ? 'basis-title' : 'product-tour-title');
-    heading.tabIndex = -1;
-    heading.focus({preventScroll:true});
+    if(focusHeading) {
+      const heading = document.getElementById(technical ? 'basis-title' : 'product-tour-title');
+      heading.tabIndex = -1;
+      heading.focus({preventScroll:true});
+    }
     window.scrollTo({top:0,behavior:'instant'});
   }
   function navigate(page) {
@@ -56,9 +60,9 @@ export function initPages({onLeaveSimulator,onOpenDashboard,onOpenFault}) {
     if(location.hash!==hash) history.pushState(null,'',location.pathname+location.search+hash);
     show(page);
   }
-  function followAddress() {
+  function followAddress(event) {
     const page=location.hash==='#how'?'basis':'simulator';
-    if(document.body.dataset.page!==page) show(page);
+    if(document.body.dataset.page!==page) show(page,{focusHeading:Boolean(event)});
     const anchor=location.hash==='#setup-comparison'?document.getElementById('setup-comparison'):null;
     anchor?.scrollIntoView({block:'start'});
   }
@@ -76,11 +80,17 @@ export function initPages({onLeaveSimulator,onOpenDashboard,onOpenFault}) {
   };
 }
 
+const loadSteps = [
+  ['Load retained nuts',['prepare']],
+  ['Seat lower plate and four arms',['base','arm0','arm1','arm2','arm3']],
+  ['Inspect and route leads',['wire']],
+  ['Seat upper plate',['top']],
+];
+
 const operationGroups = [
   ['Open the cell and load parts', [
-    ['Park robot and open guard',['park','enter'],0], ['Load retained nuts',['prepare']],
-    ['Seat lower plate and four arms',['base','arm0','arm1','arm2','arm3']], ['Inspect and route leads',['wire']],
-    ['Seat upper plate',['top']], ['Exit, reset and authorize',['exit','resetAccess','authorize'],0],
+    ['Park robot and open guard',['park','enter'],0], ...loadSteps,
+    ['Exit, reset and authorize',['exit','resetAccess','authorize'],0],
   ]],
   ['Clamp, fasten and inspect', [
     ['Confirm fixture clamps',['clamp']], ['Acquire screwdriver',['dock']],
@@ -111,14 +121,36 @@ function renderRecipe() {
     return `<section><h3>${name}</h3><ol>${operations.join('')}</ol></section>`;
   });
   const screw=cycle.filter(op=>op.joint===0);
+  const fastening=cycle.filter(op=>Number.isInteger(op.joint));
+  const jointCount=new Set(fastening.map(op=>op.joint)).size;
+  const loadKeys=new Set(loadSteps.flatMap(([,keys])=>keys));
+  const loadSeconds=sum(cycle.filter(op=>loadKeys.has(op.key)));
+  const fasteningSeconds=sum(fastening);
+  const frameTimes=[
+    ['Load parts and route leads', loadSeconds],
+    [`Fasten ${jointCount} joints at ${sum(screw)} s each`, fasteningSeconds],
+    ['Guard access, tooling, inspection, and unload', seconds(total-loadSeconds-fasteningSeconds)],
+    ['Total with operator loading', total],
+  ];
+  document.getElementById('how-frame-time').innerHTML=frameTimes.map(([label,time])=>
+    `<div><dt>${label}</dt><dd>${time} s</dd></div>`).join('');
   node.innerHTML=`<div class="recipe-groups">${rows.join('')}</div>
-    <p class="recipe-equation"><strong>${total} s per frame</strong> · Fastening = 16 × (${screw.map(op=>op.duration).join(' + ')}) = ${seconds(16*sum(screw))} s.</p>`;
+    <p class="recipe-equation"><strong>${total} s per frame</strong> · Fastening = ${jointCount} × (${screw.map(op=>op.duration).join(' + ')}) = ${fasteningSeconds} s.</p>`;
 }
 
 async function renderHowResults(input,nominal) {
-  const comparison = await simulateLine({...input,auto:true,stages:input.stages.map((stage,index)=>index===1?{...stage,seconds:192.6,touch:36}:stage)});
-  document.getElementById('how-results').textContent=
-    `In a ${input.seconds/60}-minute shift with ${input.operators} operators, the model produces ${nominal.good} good assemblies with operator loading and ${comparison.good} with robot loading, against a target of ${input.target}. Both setups use robotic fastening.`;
+  const [operator,robot]=referenceSetups(input);
+  const comparison=await simulateLine(robot.input,{capture:false});
+  const rows=[[operator,nominal],[robot,comparison]].map(([setup,result])=>{
+    const frame=setup.input.stages.find(stage=>stage.id==='frame');
+    return `<tr><th scope="row">${setup.name}</th><td>${frame.seconds} s</td><td>${result.good}</td></tr>`;
+  }).join('');
+  document.getElementById('how-results').innerHTML=`
+    <table aria-labelledby="how-result-title">
+      <thead><tr><th scope="col">Fixture loading method</th><th scope="col">Frame processing time</th><th scope="col">Accepted assemblies per shift</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <p>The target is ${input.target} accepted assemblies in ${input.seconds/60} minutes with ${input.operators} operators. Both setups use robotic fastening.</p>`;
   document.getElementById('how-metrics').textContent=
     `Takt = ${input.seconds.toLocaleString('en-US')} ÷ ${input.target} = ${(input.seconds/input.target).toFixed(0)} s. Operator-loading WIP = ${nominal.parts.length} admitted − ${nominal.good} accepted − ${nominal.scrap} scrapped = ${nominal.wip}.`;
 }
@@ -128,9 +160,11 @@ export function renderHowBaseline({input,nominal}) {
   renderHowResults(input,nominal).catch(()=>{
     document.getElementById('how-results').textContent='The loading comparison could not be calculated.';
   });
-  const route = document.getElementById('how-route');
-  const stages=['Lower-frame prep','Frame assembly','Avionics','Bench checks','Final assembly'];
-  route.innerHTML=input.stages.map((stage,index)=>`<li><strong>${stages[index]}</strong><span>${stage.seconds} s</span></li>`).join('');
+  const routeTimes=document.querySelectorAll('#how-route [data-stage-time]');
+  for(const value of routeTimes) {
+    const stage=input.stages.find(item=>item.id===value.dataset.stageTime);
+    value.textContent=`${stage.seconds} s`;
+  }
   document.getElementById('how-shift-inputs').textContent = input.seconds/60+' min · '+input.operators+' shared operators · '+input.buffer+' waiting positions per station · kits offered every '+input.arrival+' s';
 
   const trace = document.getElementById('how-trace');

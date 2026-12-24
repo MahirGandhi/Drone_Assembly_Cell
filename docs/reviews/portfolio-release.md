@@ -105,3 +105,10 @@
 
 - The Project and How pages use white surfaces, graphite text, slate controls and navy links. The setup comparison is a table, and the station sequence and dashboard figures use ruled rows. The line accounts for workstation time in a labeled monochrome chart. Equipment markings in the 3D simulation still correspond to the cell legend.
 - Removed the guided single-frame tour, including its controls and marker. Shift playback and the frame close-up continue to use the existing trace. How describes the fixture, nominal CAD findings and the planned physical check in ordinary prose.
+
+## Assembly process flow on How
+
+- The drawing uses [ASQ's flowchart conventions](https://asq.org/quality-resources/flowchart) for operations, decisions, direction of flow, and start and end points. [GSK Parma](https://www.anylogic.com/resources/case-studies/manufacturing-decision-support-for-new-pharma-facility/) informed the concise process view, [Bryden Wood](https://www.anylogic.com/upload/pdf/alc-2022/bryden-wood-presentation.pdf#page=13) the material handoff, and the [Ilmenau assembly simulation](https://informs-sim.org/wsc23papers/113.pdf#page=6) the explicit rework loop.
+- The frame release check illustrates the nominal joint record gate. The notes explain operation-level faults separately from the shift model's station rework and scrap. The flow includes the purchased arm-module feed, prepared lower-plate handoff, and blocking at the avionics buffer.
+- An independent review flagged the distinction between release and operation faults, and the risk of overlapping feed labels on narrow screens. The revised diagram puts the mobile inputs on different sides of the connection and states where the detailed cell resumes following correction.
+- Chromium checks passed from 320 to 1,440 px. The displayed processing times, 220.6-second breakdown, and 94-versus-105 simulated results matched the baseline. The direct How link, simulator and missing-nut buttons, disclosure, and heading focus were checked. All 38 tests and the production build passed.

@@ -257,13 +257,75 @@
 <section id="engineering-basis" class="basis-page" aria-labelledby="basis-title" hidden>
   <h1 id="basis-title">How the line works</h1>
   <section class="process-flow" aria-labelledby="process-heading">
-    <h2 id="process-heading">Assembly sequence</h2>
-    <p>The times below are model inputs for operator loading. The simulator releases the frame after all 16 joints pass.</p>
-    <ol id="how-route" class="why-route" aria-label="Assembly order"></ol>
+    <h2 id="process-heading">Assembly process flow</h2>
+    <figure class="material-flow" aria-labelledby="material-flow-caption">
+      <ol id="how-route" class="material-route" aria-label="Material flow from incoming kits to accepted output">
+        <li class="flow-terminal"><strong>Incoming kits</strong></li>
+        <li class="flow-operation">
+          <strong>Lower-frame preparation</strong>
+          <span>Fit rails, landing gear, and the power board to the lower plate.</span>
+          <b data-stage-time="prepare"></b>
+        </li>
+        <li class="flow-handoff"><span>Prepared lower-plate subassembly</span></li>
+        <li class="flow-operation flow-frame">
+          <span class="flow-feeder">4 purchased motor/ESC arm modules</span>
+          <strong>Frame assembly</strong>
+          <span>Seat arms, route leads, fit the upper plate, and fasten 16 joints.</span>
+          <b data-stage-time="frame"></b>
+        </li>
+        <li class="flow-buffer"><small>After joint check passes</small><strong>Waiting buffer</strong></li>
+        <li class="flow-operation">
+          <strong>Avionics installation</strong>
+          <span>Mount and connect the flight controller and other avionics.</span>
+          <b data-stage-time="avionics"></b>
+        </li>
+        <li class="flow-operation">
+          <strong>Configuration and bench checks</strong>
+          <span>Configure the controller and complete bench checks.</span>
+          <b data-stage-time="test"></b>
+        </li>
+        <li class="flow-operation">
+          <strong>Final assembly and inspection</strong>
+          <span>Fit propellers and complete final inspection.</span>
+          <b data-stage-time="finish"></b>
+        </li>
+        <li class="flow-terminal"><strong>Accepted output</strong></li>
+      </ol>
+      <figcaption id="material-flow-caption">Modeled processing times for operator loading. Waiting, downtime, and rework are calculated separately. If the avionics buffer is full, the frame stays at the frame workstation.</figcaption>
+    </figure>
+    <div class="frame-flow-detail">
+      <figure class="frame-release" aria-labelledby="frame-release-title" aria-describedby="frame-release-description">
+        <figcaption id="frame-release-title">Frame release check</figcaption>
+        <p id="frame-release-description" class="flow-text-alternative">After fastening, check all 16 joint records. If they pass, clear the frame for transfer. Otherwise hold it in the fixture, correct the fault, retry, and recheck the records.</p>
+        <div class="release-route" aria-hidden="true">
+          <div class="release-operation release-fasten">Fasten 16 joints</div>
+          <div class="release-edge release-down"></div>
+          <div class="release-decision"><strong>All 16 joint<br>records pass?</strong></div>
+          <div class="release-edge release-pass"><span>Yes</span></div>
+          <div class="release-terminal">Frame cleared for transfer</div>
+          <div class="release-edge release-fail"><span>No</span></div>
+          <div class="release-operation release-hold">Hold frame in fixture</div>
+          <div class="release-edge release-back"></div>
+          <div class="release-operation release-retry">Correct fault and retry</div>
+          <div class="release-return-line"></div>
+          <div class="release-edge release-return"></div>
+        </div>
+        <p class="frame-release-note">An operation fault, such as a missing nut, stops the cell at that step. Recovery retries the operation or restarts the affected joint if a screw was rejected.</p>
+      </figure>
+      <section class="frame-time" aria-labelledby="frame-time-title">
+        <h3 id="frame-time-title">Frame assembly time</h3>
+        <dl id="how-frame-time"></dl>
+      </section>
+    </div>
+    <p class="flow-rework-note">In the shift model, a failed unit is reworked at its station. It is scrapped if it still fails after the allowed attempts.</p>
   </section>
   <section class="how-summary" aria-labelledby="how-result-title">
     <h2 id="how-result-title">Effect of robot loading on output</h2>
-    <p id="how-results"></p>
+    <div id="how-results"></div>
+    <div class="how-actions">
+      <button id="how-dashboard" type="button" class="primary">Open line simulator</button>
+      <button id="how-fault" type="button">Simulate a missing nut</button>
+    </div>
   </section>
   <figure class="fixture-proof">
     <img src="/models/x500-fixture-evidence.png" width="1000" height="490" alt="Top view of the X500 plate with 16 fastening axes, and a section showing a frame supported, located and held below the driver">
@@ -274,12 +336,13 @@
       <a href="https://github.com/MahirGandhi/Drone_Assembly_Cell/blob/main/docs/engineering/reference-access.md">Read the CAD check</a>
     </figcaption>
   </figure>
-  <div class="how-actions">
-    <button id="how-dashboard" type="button" class="primary">Open line simulator</button>
-    <button id="how-fault" type="button">Simulate a missing nut</button>
-  </div>
   <details class="engineering-status how-method">
     <summary>Model notes and sources</summary>
+    <ol class="how-model-steps">
+      <li>Define the assembly operations and the checks the parts must pass.</li>
+      <li>Assign processing times, operators, workstations, and waiting space.</li>
+      <li>Use SimScript to schedule the work, waits, and recovery. Three.js replays the events on the factory floor.</li>
+    </ol>
     <div id="how-recipe" class="how-recipe"></div>
     <p id="how-shift-inputs"></p>
     <p id="how-metrics"></p>
