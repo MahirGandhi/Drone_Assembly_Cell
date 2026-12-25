@@ -3,6 +3,7 @@
   color-scheme:light;
   --page:#ffffff;
   --panel-surface:#f2f4f6;
+  --product-stage:#f2f4f6;
   --ink:#1c2229;
   --muted:#4b535d;
   --rule:#d5dae0;
@@ -10,10 +11,26 @@
   --rule-strong:#64717e;
   --link:#1d4f7e;
   --solid:#273442;
+  --solid-ink:#ffffff;
   --inverse:#242d37;
   --inverse-ink:#f5f7fa;
   color:var(--ink);
   background:var(--page);
+}
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --page:#10151d;
+  --panel-surface:#19222d;
+  --product-stage:#323d4b;
+  --ink:#eef2f6;
+  --muted:#b5c0cd;
+  --rule:#394554;
+  --input-rule:#778699;
+  --rule-strong:#9aa9bb;
+  --link:#9fc6f0;
+  --solid:#a9c0da;
+  --solid-ink:#152231;
+  --inverse:#202b39;
 }
 a { color:var(--link); text-underline-offset:.17em; }
 * { box-sizing: border-box; }
@@ -46,7 +63,7 @@ button { cursor: pointer; font-size: 14px; font-weight: 650; }
 button:hover:not(:disabled) { border-color: var(--solid); }
 button[aria-pressed=true] { border-color:var(--rule-strong); color:var(--ink); }
 button:disabled { opacity: .45; cursor: default; }
-.primary { background:var(--solid); border-color:var(--solid); color:var(--inverse-ink); }
+.primary { background:var(--solid); border-color:var(--solid); color:var(--solid-ink); }
 label { display: grid; gap: 5px; font-size: 14px; color: var(--muted); }
 
 html { scroll-behavior: smooth; scroll-padding-top: 14px; }
@@ -94,7 +111,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .viewport { height: clamp(400px, 62vh, 820px); position: relative; background: var(--panel-surface); }
 #scene { height: 100%; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 6px 9px; font-size: 10px; color:var(--page); background:var(--inverse); border:1px solid var(--rule-strong); border-radius:7px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 6px 9px; font-size: 10px; color:var(--inverse-ink); background:var(--inverse); border:1px solid var(--rule-strong); border-radius:7px; }
 .legend i { display: inline-block; width: 7px; height: 7px; background: #ffd044; margin-right: 5px; }
 .legend span:nth-child(2) i { background: #a4ec70; }
 .legend span:nth-child(3) i { background: #bec6cc; }

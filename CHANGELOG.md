@@ -50,6 +50,10 @@ Exploded-view labels again show the assembly station alongside the part name. On
 
 How traces incoming kits through the operations, the frame release decision, the avionics buffer, and accepted output. Processing times and the loading comparison use the existing simulation. Revert **Show the manufacturing process flow on How** to undo this change. [Verification notes](docs/reviews/portfolio-release.md#assembly-process-flow-on-how)
 
+## Simulator appearance
+
+The top-right sun and moon button switches between light and dark modes on Project, How, and the simulator controls. The first visit follows the browser preference. The site remembers a manual selection. Revert **Add a light and dark mode toggle to the simulator** to undo this change.
+
 ## Reverse selected changes
 
 Create a rollback branch from an up-to-date `main`. Use `git revert <commit>` to create a new commit that reverses a selected change. Start with newer commits when reversing multiple cycles. Cycles 2–4 share interface elements, so undoing an earlier cycle independently can require conflict resolution or a compatibility fix. Run `npm test` and `npm run build` before merging the rollback branch through GitHub.

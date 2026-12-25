@@ -8,7 +8,7 @@ header .header-tools { gap:8px; flex-wrap:wrap; }
 .product-tour-heading h2 { font-size:21px; }
 .product-tour-heading, .product-tour-footer { padding:14px 18px; }
 .product-tour-action button { min-height:40px; }
-.primary[aria-pressed=true] { color:var(--ink); }
+.primary[aria-pressed=true] { color:var(--solid-ink); }
 .product-parts button { font-size:14px; }
 .workspace-tabs { padding:0 2px; }
 .workspace-tabs button { min-height:42px; }
@@ -143,6 +143,15 @@ body[data-workspace=line] .engineering-status { display:block; }
 header { background:var(--page); color:var(--ink); border-bottom:1px solid var(--rule); }
 .header-tools button, .header-tools button[aria-current=page] { background:transparent; color:var(--ink); border-color:transparent; }
 .header-tools button[aria-current=page] { border-bottom-color:var(--solid); border-radius:0; }
+#theme-toggle {
+  display:inline-grid; place-items:center; vertical-align:middle;
+  width:40px; height:40px; padding:0;
+  border:1px solid var(--rule); border-radius:6px;
+}
+#theme-toggle:hover { background:var(--panel-surface); border-color:var(--rule-strong); }
+#theme-toggle svg { width:18px; height:18px; }
+#theme-toggle .theme-sun, [data-theme=dark] #theme-toggle .theme-moon { display:none; }
+[data-theme=dark] #theme-toggle .theme-sun { display:block; }
 #simulator-page > .product-tour { width:auto; margin:0; }
 :focus-visible { outline-color:var(--solid) !important; }
 
@@ -182,7 +191,7 @@ body[data-workspace=cell] #line-comparison { display:none; }
 #station-details :is(input,select), .about-station :is(input,select,button), .basis-page button {
   color:var(--ink); background:var(--page); border-color:var(--input-rule);
 }
-#simulation-workspace .controls button.primary { background:var(--solid); border-color:var(--solid); color:white; }
+#simulation-workspace .controls button.primary { background:var(--solid); border-color:var(--solid); color:var(--solid-ink); }
 #simulation-workspace .line-details, #simulation-workspace .line-playback { border-color:var(--rule); }
 #simulation-workspace .line-details p, #simulation-workspace .playback-label,
 #simulation-workspace .playback-label span, #simulation-workspace .evidence-tag { color:var(--muted); }
@@ -232,7 +241,7 @@ html { scroll-behavior:auto; }
   color:var(--ink); background:var(--page); border:1px solid var(--input-rule);
 }
 .workspace-tabs button[aria-pressed=true], #station .camera-toolbar button[aria-pressed=true] {
-  color:#fff; background:var(--solid); border-color:var(--solid);
+  color:var(--solid-ink); background:var(--solid); border-color:var(--solid);
 }
 #simulation-workspace #station-controls {
   background:var(--page); color:var(--ink); border:0; border-radius:0;
@@ -273,12 +282,12 @@ body[data-workspace=line] #station .viewport { height:clamp(220px,34vw,450px); }
 #scene-stations { position:absolute; inset:0; pointer-events:none; }
 #scene-stations button {
   position:absolute; transform:translate(-50%,10px); pointer-events:auto;
-  color:var(--page); background:var(--inverse); border:1px solid var(--input-rule);
+  color:var(--inverse-ink); background:var(--inverse); border:1px solid var(--input-rule);
   border-radius:4px; padding:5px 8px; font-size:12px; white-space:nowrap;
 }
 #scene-readout {
   position:absolute; inset:14px 14px auto auto; display:grid; gap:4px;
-  color:var(--page); background:var(--inverse); border-radius:4px; padding:9px 12px;
+  color:var(--inverse-ink); background:var(--inverse); border-radius:4px; padding:9px 12px;
   pointer-events:none; font-size:13px;
 }
 #scene-readout span:empty { display:none; }
@@ -390,7 +399,7 @@ body[data-workspace=cell] #line-transfer-note, body[data-workspace=cell] #line-p
 .line-proposal { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 14px; border-bottom:1px solid var(--rule); background:var(--panel-surface); color:var(--ink); }
 .proposal-actions { display:flex; gap:8px; flex-wrap:wrap; }
 .line-proposal button { background:var(--page); color:var(--ink); border-color:var(--input-rule); }
-.line-proposal button.primary { background:var(--solid); border-color:var(--solid); color:#fff; }
+.line-proposal button.primary { background:var(--solid); border-color:var(--solid); color:var(--solid-ink); }
 #frame-replay-readout { position:absolute; top:12px; left:12px; right:12px; max-width:fit-content; display:grid; gap:3px; padding:8px 12px; color:#fff; background:var(--inverse); border-radius:4px; font-size:13px; pointer-events:none; }
 #frame-replay-readout strong { color:var(--inverse-ink); font-size:12px; }
 #station .factory-grid .viewport { min-width:0; }

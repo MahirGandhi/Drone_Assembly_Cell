@@ -473,6 +473,15 @@ export function createView(host,onAssetStatus=()=>{}) {
     );
   }
 
+  function updateBackdrop() {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    scene.background.setHex(dark ? 0x242e3a : cameraMode === 'line' ? 0xe8ebee : 0xeff1f3);
+    ground.material.color.setHex(dark ? 0x7a8592 : 0xdbd6cb);
+    needsRender = true;
+  }
+
+  new MutationObserver(updateBackdrop).observe(document.documentElement, {attributeFilter:['data-theme']});
+
   function setCamera(next) {
     const previousMode=cameraMode;
     const oldPosition=camera.position.clone();
@@ -492,7 +501,7 @@ export function createView(host,onAssetStatus=()=>{}) {
     renderer.domElement.style.touchAction=controls.enabled?'none':'pan-y';
     ground.scale.set(wholeLine?3:1,1,wholeLine?3:1);grid.scale.setScalar(wholeLine?3:1);
     controls.target.set(next==='focus'?fx:0,next==='focus'?fy:0,next==='focus'?fz:.12);
-    scene.background.setHex(wholeLine?0xe8ebee:0xeff1f3);
+    updateBackdrop();
     if (wholeLine) {
       lineFocusedStage=null;
       camera.position.set(5.5,25,24);fitLine();
