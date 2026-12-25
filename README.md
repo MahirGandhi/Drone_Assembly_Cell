@@ -1,6 +1,33 @@
 # X500 Drone Assembly Line
 
-An interactive portfolio study of a five-station assembly line using purchased X500-reference parts. The frame cell illustrates fixture loading, robotic fastening, inspection and recovery. The line model compares staffing, equipment and production losses against a shift target.
+An interactive study of a five-station assembly line for the X500 drone. The model compares fixture loading, staffing, workstation count, and production losses. The frame cell shows how the line holds and recovers a frame when a fastening operation fails.
+
+[Open the live simulator](https://drone-assembly-cell.vercel.app/) · [See the assembly process flow](https://drone-assembly-cell.vercel.app/#how)
+
+## What the model shows
+
+Each setup uses three operators, a 420-minute shift, and a target of 105 accepted assemblies. Both loading methods use robotic fastening.
+
+| Setup | Accepted assemblies, no pause | Accepted assemblies, 10-minute pause | Workstations | Equipment footprint |
+| --- | ---: | ---: | ---: | ---: |
+| Operator loading | 94 | 91 | 5 | 46 m² |
+| Robot loading | 105 | 103 | 5 | 46 m² |
+| Operator loading with an extra frame workstation | 112 | 110 | 6 | 76 m² |
+
+Robot loading reaches the target in the baseline. With a ten-minute pause halfway through the shift, it falls two units short. The extra frame workstation stays above target and takes 30 m² more equipment space.
+
+## Explore the study
+
+1. **Project** opens with the exploded drone and shows where components enter the assembly sequence.
+2. **Compare line setups** lets you apply a scheduled pause to all three scenarios. Select **Open in simulator** to load a setup into the 3D line and production dashboard.
+3. In **Line settings**, edit the shift, staffing, or assumptions and select **Run current setup**. When a setup falls short, **Test alternative layouts** compares operator and workstation counts. **Play shift** and the time slider show accepted output, work in process, and station activity at the replay time.
+4. **How** shows the material flow, the 16-joint release check, and the frame timing breakdown. **Simulate a missing nut** loads a frame-cell fault you can run and recover.
+
+## Model scope
+
+SimScript schedules station work, shared resources, finite buffers, downtime, rework, and scrap. The browser study includes modeled carrier transfer times and assumes a carrier is available for each transfer. Three.js replays the simulation. NVIDIA SimReady supplies the converted crate asset.
+
+The figures are simulated planning results. Equipment footprint excludes aisles and installation clearance. Physical cycle times, tool access, and production readiness still require validation.
 
 - [Portfolio walkthrough](docs/engineering/experience-design.md)
 - [Vercel deployment history](https://vercel.com/gandhim3-5976s-projects/drone-assembly-cell)
@@ -8,10 +35,6 @@ An interactive portfolio study of a five-station assembly line using purchased X
 - [Line model and KPI definitions](docs/engineering/line-model.md)
 - [Engineering definition](docs/engineering/station-contract.md)
 - [Source register](docs/sources/register.json)
-
-Open the exploded view, then inspect the paused line and watch a frame cycle. In the baseline, three assembly operators and 420 production minutes give 111 modeled good units against a target of 105. Switching to robotic fixture loading gives 117 under the same shift assumptions.
-
-Project inputs are editable planning assumptions. The model counts inspected assemblies and does not represent flight qualification or a live factory. NVIDIA SimReady supplies the converted crate. SimScript schedules production events.
 
 ## Run the virtual prototype
 
@@ -21,17 +44,7 @@ npm test
 npm run dev
 ```
 
-The app opens on the live overhead station. **Explore components** opens an X500 V2-inspired exploded view. Pick a component and select **Show in assembly station** to highlight its tray, fixture, screw feeder or output and read what happens there.
-
-Change **Handling** or **Scenario** before starting a cycle to see the corresponding operation sequence or hold. **Estimate output** shows the selected cell and operator layout. **Find layout** selects the smallest evaluated layout that meets the entered target across all five samples, or reports the closest result. **Top** returns to the live cell.
-
 [Prototype coverage and engineering limits](docs/engineering/virtual-prototype.md).
-
-## Production studies
-
-Open **Material supply and quality assumptions** to set kit and pallet capacities, delivery/collection intervals and a rework scenario. Zero interval uses on-demand operator service. Positive intervals represent external scheduled logistics. Repairs include recheck and recover all affected frames under the selected assumption. **Play shift** and its time slider show per-cell activity, waits and cumulative output from computed events. **Export shift study** saves inputs, timings, seeds and results.
-
-Operator work is wrapped in modeled parking, access, exit, reset and deliberate restart. The guided option requires individual confirmations. Default playback simulates those commands. Resource scheduling reserves a worker for the whole visit.
 
 ## Native asset reproduction
 
